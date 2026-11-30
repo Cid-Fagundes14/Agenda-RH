@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, CheckSquare, FolderKanban, GraduationCap, LogOut, Settings, Sun } from "lucide-react";
+import { CalendarDays, CheckSquare, ClipboardList, FolderKanban, GraduationCap, LogOut, Settings, Sun, Wrench } from "lucide-react";
 import ThemeToggle from "@/components/layout/ThemeToggle";
 import { cn } from "@/lib/utils";
 
@@ -7,8 +7,13 @@ export const NAV_ITEMS = [
   { to: "/", label: "Hoje", icon: Sun },
   { to: "/tarefas", label: "Tarefas", icon: CheckSquare },
   { to: "/projetos", label: "Projetos", icon: FolderKanban },
-  { to: "/solicitacoes", label: "Solicitações", icon: GraduationCap },
+  { to: "/solicitacoes", label: "Solicitações", icon: ClipboardList },
   { to: "/calendario", label: "Calendário", icon: CalendarDays },
+];
+
+export const REQUEST_SECTIONS = [
+  { to: "/solicitacoes", label: "Treinamentos", icon: GraduationCap },
+  { to: "/solicitacoes/manutencao", label: "Notas de Manutenção", icon: Wrench },
 ];
 
 export default function AppSidebar({ user, onLogout }) {
@@ -36,8 +41,26 @@ export default function AppSidebar({ user, onLogout }) {
         <ThemeToggle />
       </div>
 
-      <nav className="flex-1 space-y-1 py-4 pl-3">
-        {NAV_ITEMS.map((item) => (
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto py-4 pl-3">
+        {NAV_ITEMS.map((item) => item.to === "/solicitacoes" ? (
+          <div key={item.to} role="group" aria-label={item.label}>
+            <div className="flex min-h-11 items-center gap-3 px-3 text-sm font-medium">
+              <item.icon className="size-[18px]" aria-hidden="true" />
+              {item.label}
+            </div>
+            {REQUEST_SECTIONS.map(({ to, label, icon: Icon }) => (
+              <Link
+                key={to}
+                to={to}
+                activeOptions={{ exact: true }}
+                className="agenda-nav-link ml-5 flex min-h-10 items-center gap-2 rounded-l-lg px-3 text-[13px] font-medium"
+              >
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                {label}
+              </Link>
+            ))}
+          </div>
+        ) : (
           <Link
             key={item.to}
             to={item.to}
