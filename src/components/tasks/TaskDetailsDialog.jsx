@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import AttachmentList from "@/components/attachments/AttachmentList";
+import TaskFollowups from "@/components/tasks/TaskFollowups";
 import { useAttachments } from "@/hooks/useAttachments";
 import { deleteTask } from "@/api/agenda";
 import ResponsiveDialog from "@/components/ui-shared/ResponsiveDialog";
@@ -38,7 +39,7 @@ export default function TaskDetailsDialog({ open, onOpenChange, task, project, o
       onOpenChange(false);
       onDeleted?.(task);
     } catch (err) {
-      toast.error("Não foi possível concluir a exclusão. Confira os anexos restantes e tente novamente.");
+      toast.error(err instanceof Error ? err.message : "Não foi possível concluir a exclusão. Confira os anexos restantes e tente novamente.");
       await attachments.refetch();
     } finally {
       setDeleting(false);
@@ -113,6 +114,7 @@ export default function TaskDetailsDialog({ open, onOpenChange, task, project, o
             </dd>
           </div>
         </dl>
+        {open && <TaskFollowups key={task.id} taskId={task.id} disabled={deleting || confirmOpen} />}
         <section className="mt-5 space-y-2 border-t pt-4">
           <h4 className="text-sm font-semibold">Anexos</h4>
           <AttachmentList query={attachments} disabled={deleting} />

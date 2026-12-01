@@ -3,6 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { FolderKanban, Loader2, Plus } from "lucide-react";
 import ProjectCard from "@/components/projects/ProjectCard";
 import ProjectFormDialog from "@/components/projects/ProjectFormDialog";
+import { comparePriority } from "@/lib/taskConstants";
+import { projectRange, taskDueDate, todayISO } from "@/lib/dates";
 import { useAgendaData } from "@/hooks/useAgendaData";
 
 export const Route = createFileRoute("/_authed/projetos/")({
@@ -16,9 +18,14 @@ function ProjetosPage() {
 
   const progress = useMemo(() => {
     const map = {};
+    const today = todayISO();
     projects.forEach((project) => {
       const items = tasks.filter((task) => task.project_id === project.id);
+      const event = projectRange(project);
+      const eventDate = event && event.end >= today ? (event.start < today ? today : event.start) : null;
+      const deadlines = items.filter((task) => task.stage !== "finalizado").map(taskDueDate);
       map[project.id] = {
+        nextDate: [eventDate, ...deadlines].filter(Boolean).sort()[0] ?? "9999-12-31",
         total: items.length,
         done: items.filter((task) => task.stage === "finalizado").length,
       };
@@ -78,7 +85,8 @@ function ProjetosPage() {
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {projects.map((project) => (
+          {[...projects].sort((a, b) => comparePriority(a, b)
+            || progress[a.id].nextDate.localeCompare(progress[b.id].nextDate)).map((project) => (
             <ProjectCard
               key={project.id}
               project={project}

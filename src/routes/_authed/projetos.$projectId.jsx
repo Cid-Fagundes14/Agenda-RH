@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import ProjectChecklist from "@/components/projects/ProjectChecklist";
 import ProjectFormDialog from "@/components/projects/ProjectFormDialog";
+import TaskDetailsDialog from "@/components/tasks/TaskDetailsDialog";
 import TaskFormDialog from "@/components/tasks/TaskFormDialog";
 import { useAgendaData } from "@/hooks/useAgendaData";
 import { projectEventLabel, todayISO } from "@/lib/dates";
@@ -27,6 +28,7 @@ function ProjetoDetalhePage() {
   const { tasks, projects, loading, error, refresh, toggleTask } = useAgendaData();
   const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [taskFormOpen, setTaskFormOpen] = useState(false);
+  const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [editingTask, setEditingTask] = useState(null);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -38,6 +40,7 @@ function ProjetoDetalhePage() {
     () => tasks.filter((task) => task.project_id === projectId),
     [tasks, projectId]
   );
+  const selectedTask = projectTasks.find((task) => task.id === selectedTaskId);
   const doneCount = projectTasks.filter((task) => task.stage === "finalizado").length;
   const percent = projectTasks.length === 0 ? 0 : Math.round((doneCount / projectTasks.length) * 100);
 
@@ -164,6 +167,7 @@ function ProjetoDetalhePage() {
           tasks={projectTasks}
           today={today}
           onToggle={toggleTask}
+          onOpen={(task) => setSelectedTaskId(task.id)}
           onEdit={(task) => {
             setEditingTask(task);
             setTaskFormOpen(true);
@@ -209,6 +213,21 @@ function ProjetoDetalhePage() {
         onOpenChange={setProjectFormOpen}
         project={project}
         onSaved={refresh}
+      />
+
+      <TaskDetailsDialog
+        key={selectedTaskId}
+        open={!!selectedTask}
+        task={selectedTask}
+        project={project}
+        onOpenChange={(open) => { if (!open) setSelectedTaskId(null); }}
+        onToggle={toggleTask}
+        onDeleted={refresh}
+        onEdit={(task) => {
+          setSelectedTaskId(null);
+          setEditingTask(task);
+          setTaskFormOpen(true);
+        }}
       />
 
       <TaskFormDialog

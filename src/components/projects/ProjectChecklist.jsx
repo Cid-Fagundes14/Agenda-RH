@@ -1,11 +1,11 @@
 import { Check, Pencil } from "lucide-react";
-import { STAGE_STYLES } from "@/lib/taskConstants";
+import { compareTaskPriority, PRIORITY_STYLES, STAGE_STYLES } from "@/lib/taskConstants";
 import { taskScheduleLabel, taskIsOverdue } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
-export default function ProjectChecklist({ tasks, today, onToggle, onEdit }) {
-  const pending = tasks.filter((task) => task.stage !== "finalizado");
-  const done = tasks.filter((task) => task.stage === "finalizado");
+export default function ProjectChecklist({ tasks, today, onToggle, onEdit, onOpen }) {
+  const pending = tasks.filter((task) => task.stage !== "finalizado").sort(compareTaskPriority);
+  const done = tasks.filter((task) => task.stage === "finalizado").sort(compareTaskPriority);
 
   if (tasks.length === 0) {
     return (
@@ -18,6 +18,7 @@ export default function ProjectChecklist({ tasks, today, onToggle, onEdit }) {
   const row = (task) => {
     const isDone = task.stage === "finalizado";
     const stage = STAGE_STYLES[task.stage] || STAGE_STYLES.para_iniciar;
+    const priority = PRIORITY_STYLES[task.priority] ?? PRIORITY_STYLES.media;
     const overdue = taskIsOverdue(task, today);
     return (
       <li key={task.id} className="flex items-start gap-1 border-b border-border last:border-b-0">
@@ -38,13 +39,15 @@ export default function ProjectChecklist({ tasks, today, onToggle, onEdit }) {
         </button>
 
         <div className="min-w-0 flex-1 py-2.5">
-          <p className={cn("text-sm font-medium text-foreground", isDone && "text-muted-foreground line-through")}>
+          <button type="button" onClick={() => onOpen(task)}
+            className={cn("break-words text-left text-sm font-medium text-foreground hover:underline", isDone && "text-muted-foreground line-through")}>
             {task.title}
-          </p>
+          </button>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span className="agenda-stage-badge rounded-full px-2 py-0.5 font-medium" data-stage={stage.value}>
               {stage.label}
             </span>
+            <span className={cn(task.priority === "alta" && "font-semibold agenda-danger-text")}>Prioridade {priority.label.toLowerCase()}</span>
             <span className={cn(overdue && "font-semibold agenda-overdue")}>{taskScheduleLabel(task)}</span>
           </div>
         </div>

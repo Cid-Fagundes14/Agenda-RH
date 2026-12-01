@@ -1,3 +1,16 @@
+import { taskDueDate } from "./dates.js";
+
+const PRIORITY_RANK = { alta: 0, media: 1, baixa: 2 };
+
+export function comparePriority(a, b) {
+  return (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1);
+}
+
+export function compareTaskPriority(a, b) {
+  return comparePriority(a, b)
+    || (taskDueDate(a) || "9999-12-31").localeCompare(taskDueDate(b) || "9999-12-31");
+}
+
 export const PRIORITIES = [
   { value: "baixa", label: "Baixa", color: "#64748B" },
   { value: "media", label: "Média", color: "#D97706" },
