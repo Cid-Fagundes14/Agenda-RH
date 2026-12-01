@@ -1,4 +1,5 @@
 import { removeParentAttachments } from "@/api/attachments";
+import { assertTasksHaveNoFollowups } from "@/api/taskFollowups";
 import { getSupabase, resultOf } from "@/api/supabase";
 
 function nullableFields(value, names) {
@@ -47,6 +48,7 @@ export function saveTrainingConvocations(id, previous, convocations) {
 }
 
 export async function deleteTask(id) {
+  await assertTasksHaveNoFollowups([id]);
   await removeParentAttachments("task", id);
   await resultOf(getSupabase().from("tasks").delete().eq("id", id).select("id").single());
 }
@@ -58,6 +60,7 @@ export async function deleteProject(id, taskIds) {
     if (linked.length !== expected.size || linked.some((task) => !expected.has(task.id))) {
       throw new Error("As tarefas vinculadas mudaram. Confira a lista e tente novamente.");
     }
+    await assertTasksHaveNoFollowups(taskIds);
     for (const task of linked) await removeParentAttachments("task", task.id);
   }
 

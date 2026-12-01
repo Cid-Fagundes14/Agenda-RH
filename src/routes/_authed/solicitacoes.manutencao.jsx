@@ -82,7 +82,7 @@ function MaintenancePage() {
   const term = trainingSearchKey(search);
   const visible = requests.filter((request) => (
     (!onlyOverdue || overdue.has(request.id)) &&
-    [request.title, request.description, request.requester, request.service_area]
+    [request.title, request.description, request.requester, request.service_area, request.maintenance_note_number]
       .some((value) => trainingSearchKey(value).includes(term))
   )).sort(compareMaintenance);
 
@@ -128,7 +128,7 @@ function MaintenancePage() {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar por chamado, solicitante ou área"
+                placeholder="Buscar por chamado, solicitante, área ou nº da nota"
                 aria-label="Buscar chamados de manutenção"
                 className="min-h-11 min-w-0 bg-card"
               />
@@ -153,6 +153,9 @@ function MaintenancePage() {
                     <p className="break-words text-xs text-muted-foreground">
                       {[formatBR(request.opened_on), request.requester, request.service_area].filter(Boolean).join(" · ")}
                     </p>
+                    {request.maintenance_note_number && (
+                      <p className="break-words text-xs font-medium">Nota nº {request.maintenance_note_number}</p>
+                    )}
                     {request.description && <p className="line-clamp-2 whitespace-pre-line break-words text-sm">{request.description}</p>}
                     <div className="flex flex-wrap gap-1.5 text-xs font-medium">
                       <span className={`rounded-full px-2 py-1 ${status.className}`}>{status.label}</span>

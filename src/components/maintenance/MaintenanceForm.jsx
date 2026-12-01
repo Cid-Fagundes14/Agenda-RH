@@ -7,7 +7,7 @@ import { todayISO } from "@/lib/dates";
 import { MAINTENANCE_CRITICALITIES, MAINTENANCE_STATUSES } from "@/lib/maintenanceRequests";
 
 const FORM_ID = "maintenance-request-form";
-const TEXT_FIELDS = ["description", "requester", "service_area", "response", "resolution"];
+const TEXT_FIELDS = ["description", "requester", "service_area", "response", "resolution", "maintenance_note_number"];
 
 export default function MaintenanceForm({ request, onDismiss, onSave }) {
   const [saving, setSaving] = useState(false);
@@ -95,6 +95,7 @@ export default function MaintenanceForm({ request, onDismiss, onSave }) {
           {input("opened_on", "Data de abertura", { type: "date", required: true, defaultValue: request?.opened_on ?? todayISO() })}
           {select("criticality", "Criticidade", MAINTENANCE_CRITICALITIES, "media")}
         </div>
+        {input("maintenance_note_number", "Nº da nota de manutenção", { maxLength: 100 })}
         {textarea("response", "Retorno")}
         {select("status", "Status", MAINTENANCE_STATUSES, "pendente")}
         {textarea("resolution", "Tratativa final")}

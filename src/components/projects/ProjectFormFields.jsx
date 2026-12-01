@@ -1,7 +1,7 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { PROJECT_COLORS, SCHEDULE_OPTIONS } from "@/lib/taskConstants";
+import { PRIORITIES, PROJECT_COLORS, SCHEDULE_OPTIONS } from "@/lib/taskConstants";
 import { cn } from "@/lib/utils";
 
 export default function ProjectFormFields({ value, onChange }) {
@@ -18,6 +18,18 @@ export default function ProjectFormFields({ value, onChange }) {
           placeholder="Ex.: Treinamento NR-20"
           className="min-h-11"
         />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="project-priority">Prioridade</Label>
+        <select
+          id="project-priority"
+          value={value.priority}
+          onChange={(event) => set({ priority: event.target.value })}
+          className="min-h-11 w-full rounded-md border border-input bg-background px-2 text-sm"
+        >
+          {PRIORITIES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
       </div>
 
       <div className="space-y-1.5">

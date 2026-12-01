@@ -15,7 +15,7 @@ export default function TaskCard({ task, project, today, onOpen, onStageChange }
           {task.title}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5">
+          <span className={cn("inline-flex items-center gap-1.5", task.priority === "alta" && "font-semibold agenda-danger-text")}>
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: priority.color }} />
             {priority.label}
           </span>

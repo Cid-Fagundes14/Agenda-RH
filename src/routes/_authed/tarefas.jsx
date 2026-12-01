@@ -8,7 +8,7 @@ import TaskCard from "@/components/tasks/TaskCard";
 import TaskFormDialog from "@/components/tasks/TaskFormDialog";
 import TaskDetailsDialog from "@/components/tasks/TaskDetailsDialog";
 import { useAgendaData } from "@/hooks/useAgendaData";
-import { PRIORITIES, PRIORITY_STYLES, STAGES, STAGE_STYLES } from "@/lib/taskConstants";
+import { compareTaskPriority, PRIORITIES, PRIORITY_STYLES, STAGES, STAGE_STYLES } from "@/lib/taskConstants";
 import { exportTasksExcel, exportTasksPdf } from "@/lib/taskExport";
 import { taskIsOverdue, todayISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -53,7 +53,7 @@ function TarefasPage() {
       if (onlyOverdue && !taskIsOverdue(task, today)) return false;
       if (onlyNoDate && task.schedule_type !== "none") return false;
       return true;
-    });
+    }).sort(compareTaskPriority);
   }, [tasks, search, priority, projectFilter, stageFilter, onlyOverdue, onlyNoDate, today]);
 
   const columns = STAGES.map((stage) => ({
