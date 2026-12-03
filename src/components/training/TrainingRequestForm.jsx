@@ -142,8 +142,8 @@ export default function TrainingRequestForm({ request, titles, departments, onDi
       <form id={FORM_ID} onSubmit={submit} className="space-y-5">
         <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold">Pedido</legend>
-          {input("employee_name", "Nome do colaborador *", { required: true, maxLength: 160 })}
-          {input("registration", "Matrícula", { maxLength: 80 })}
+          {input("employee_name", "Nome do colaborador *", { required: true, maxLength: 160, readOnly: !!request?.employee_id })}
+          {input("registration", "Matrícula", { maxLength: 80, readOnly: !!request?.employee_id })}
           {input("employee_role", "Função", { maxLength: 160 })}
           <div className="min-w-0">
             {input("department", "Departamento / Área", { maxLength: 160, list: "training-department-options" })}
@@ -154,7 +154,7 @@ export default function TrainingRequestForm({ request, titles, departments, onDi
           {input("requester", "Solicitante", { maxLength: 160 })}
           {input("immediate_manager", "Gestor imediato", { maxLength: 160 })}
           <div className="min-w-0 sm:col-span-2">
-            {input("training_title", "Treinamento solicitado *", { required: true, maxLength: 200, list: "training-title-options" })}
+            {input("training_title", "Treinamento solicitado *", { required: true, maxLength: 200, list: "training-title-options", readOnly: !!request?.session_id })}
             <datalist id="training-title-options">
               {titles.map(({ id, title }) => <option key={id} value={title} />)}
             </datalist>
