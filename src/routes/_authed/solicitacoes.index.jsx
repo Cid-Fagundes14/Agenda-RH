@@ -239,7 +239,7 @@ function TrainingRequestsPage() {
             {[
               ["Solicitante", selectedSession.requester],
               ["Data da solicitação", formatBR(selectedSession.requested_on)],
-              ["Data do agendamento", formatBR(selectedSession.planned_on)],
+              ["Data do Agendamento", formatBR(selectedSession.planned_on)],
               ["Fornecedor", selectedSession.provider],
               ["Criticidade", SESSION_CRITICALITIES.find(({ value }) => value === selectedSession.criticality)?.label],
               ["Inscritos", costsBySession.get(selectedSession.id)?.participant_count ?? 0],
