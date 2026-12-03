@@ -71,3 +71,10 @@ export async function removeTrainingEnrollment(requestId, sessionId) {
     .select("id").maybeSingle());
   if (!updated) throw new Error("A inscrição mudou em outra tela. Atualize a lista e tente novamente.");
 }
+
+export function transferTrainingEnrollment(requestId, targetSessionId) {
+  return resultOf(getSupabase().rpc("transfer_training_enrollment", {
+    source_request_id: requestId,
+    target_session_id: targetSessionId,
+  }));
+}

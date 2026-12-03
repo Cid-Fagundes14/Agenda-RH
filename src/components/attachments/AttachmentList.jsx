@@ -15,7 +15,7 @@ function fileSize(bytes) {
   return `${bytes} B`;
 }
 
-export default function AttachmentList({ query, disabled, exclude = [], emptyMessage = "Nenhum anexo salvo." }) {
+export default function AttachmentList({ query, disabled, readOnly = false, exclude = [], emptyMessage = "Nenhum anexo salvo." }) {
   const [selected, setSelected] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [downloading, setDownloading] = useState(null);
@@ -72,11 +72,11 @@ export default function AttachmentList({ query, disabled, exclude = [], emptyMes
               className="grid size-10 shrink-0 place-items-center rounded-md hover:bg-secondary disabled:opacity-40">
               <Download className="size-4" />
             </button>
-            <button type="button" aria-label={`Excluir anexo ${file.file_name}`} title="Excluir anexo"
+            {!readOnly && <button type="button" aria-label={`Excluir anexo ${file.file_name}`} title="Excluir anexo"
               onClick={() => setSelected(file)} disabled={disabled || deleting}
               className="grid size-10 shrink-0 place-items-center rounded-md agenda-danger-text hover:bg-secondary disabled:opacity-40">
               <Trash2 className="size-4" />
-            </button>
+            </button>}
           </li>
         ))}
       </ul>
