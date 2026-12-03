@@ -2,6 +2,7 @@ import { useState } from "react";
 import ResponsiveDialog from "@/components/ui-shared/ResponsiveDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TRAINING_MODALITIES, TRAINING_TYPES } from "@/lib/trainingRequests";
 import { todayISO } from "@/lib/dates";
 
 export const SESSION_CRITICALITIES = [
@@ -44,6 +45,19 @@ export default function TrainingSessionForm({ session, titles, onDismiss, onSave
     );
   }
 
+  function select(name, label, options) {
+    return (
+      <div className="space-y-1">
+        <Label htmlFor={name}>{label}</Label>
+        <select id={name} name={name} defaultValue={session?.[name] ?? ""} disabled={saving}
+          className="h-10 w-full rounded-md border bg-background px-2">
+          <option value="">A definir</option>
+          {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>
+    );
+  }
+
   return (
     <ResponsiveDialog open title={session ? "Editar turma" : "Nova turma"}
       onOpenChange={(open) => { if (!open && !saving) onDismiss(); }}
@@ -69,6 +83,10 @@ export default function TrainingSessionForm({ session, titles, onDismiss, onSave
           {field("planned_on", "Data do Agendamento", { type: "date" })}
           {field("start_time", "Horário", { type: "time" })}
           {field("duration_hours", "Carga Horária (h)", { type: "number", min: "0.01", max: "9999999.99", step: "0.01" })}
+          {select("training_type", "Tipo de treinamento", TRAINING_TYPES)}
+          {select("modality", "Modalidade", TRAINING_MODALITIES)}
+          {field("location", "Local", { maxLength: 200 })}
+          {field("facilitator", "Facilitador", { maxLength: 160 })}
           {field("provider", "Fornecedor", { maxLength: 160 })}
           {field("total_cost", "Custo total (R$)", { type: "number", min: "0", max: "9999999999.99", step: "0.01" })}
         </div>

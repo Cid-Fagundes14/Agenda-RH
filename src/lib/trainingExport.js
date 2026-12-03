@@ -82,7 +82,7 @@ export async function exportTrainingExcel(requests, filters = []) {
   const summary = records.map(({ request, attempts, latest, trainingDate, status, urgency, certificate }) => [
     request.employee_name, request.registration, request.employee_role, request.department,
     request.requester, request.immediate_manager, request.training_title,
-    status, urgency, excelDateCell(request.expected_completion_date),
+    status, urgency,
     latest ? attemptLabel(attempts.length) : NOT_INVITED,
     excelDateCell(latest?.invited_on), excelDateCell(trainingDate), attendanceCell(latest?.attendance),
     certificate,
@@ -96,9 +96,9 @@ export async function exportTrainingExcel(requests, filters = []) {
   await saveFilteredReportSheets(reportName("xlsx"), [
     reportSheet("Solicitações", REPORT_TITLE, reportDescription(requests, filters), [
       "Colaborador", "Matrícula", "Função", "Departamento / Área", "Solicitante", "Gestor imediato",
-      "Treinamento", "Status da solicitação", "Urgência", "Prazo previsto", "Última convocação",
+      "Treinamento", "Status da solicitação", "Urgência", "Última convocação",
       "Data da convocação", "Data do treinamento", "Comparecimento", "Certificado",
-    ], [22, 12, 24, 21, 25, 25, 31, 22, 11, 16, 20, 20, 21, 19, 16], summary),
+    ], [22, 12, 24, 21, 25, 25, 31, 22, 11, 20, 20, 21, 19, 16], summary),
     reportSheet(HISTORY_TITLE, HISTORY_TITLE,
       `${history.length} ${history.length === 1 ? "tentativa registrada" : "tentativas registradas"}`, [
         "Colaborador", "Matrícula", "Treinamento", "Convocação", "Data da convocação",
@@ -153,13 +153,13 @@ export async function exportTrainingPdf(requests, filters = []) {
   doc.setFontSize(10);
   const details = doc.splitTextToSize(reportDescription(requests, filters), width - margin * 2);
   doc.text(details, margin, 82);
-  const columnWidths = [108, 110, 67, 86, 73, 49, 58, 147, 56];
+  const columnWidths = [116, 118, 75, 94, 78, 54, 163, 56];
   autoTable(doc, {
     startY: 103 + (details.length - 1) * 12,
     margin: { left: margin, right: margin, top: 38, bottom: 68 },
     head: [[
       "Colaborador", "Solicitante e gestor", "Departamento / Área", "Treinamento", "Status da solicitação",
-      "Urgência", "Prazo previsto", "Convocação e comparecimento", "Certificado",
+      "Urgência", "Convocação e comparecimento", "Certificado",
     ]],
     body: records.map((record) => {
       const { request, status, urgency, certificate } = record;
@@ -174,7 +174,7 @@ export async function exportTrainingPdf(requests, filters = []) {
       ].filter(Boolean).join("\n");
       return [
         employee, contacts, request.department, request.training_title,
-        status, urgency, formatBR(request.expected_completion_date), pdfConvocation(record), certificate,
+        status, urgency, pdfConvocation(record), certificate,
       ].map((value) => value || "-");
     }),
     styles: {
@@ -188,12 +188,12 @@ export async function exportTrainingPdf(requests, filters = []) {
     columnStyles: Object.fromEntries(columnWidths.map((cellWidth, index) => [index, {
       cellWidth,
       ...(index === 0 ? { fontStyle: "bold" } : {}),
-      ...(index === 7 ? { fontSize: 8.7, textColor: MUTED } : {}),
+      ...(index === 6 ? { fontSize: 8.7, textColor: MUTED } : {}),
     }])),
     theme: "striped",
     rowPageBreak: "avoid",
     willDrawCell({ section, column, cell }) {
-      if (section === "body" && column.index === 7) {
+      if (section === "body" && column.index === 6) {
         // Keep the first line for custom coloring after the table draws the cell background.
         cell.text = [];
       }

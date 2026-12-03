@@ -88,3 +88,7 @@ export function updateTrainingSessionRecord(sessionId, field, value) {
     .select(field)
     .single());
 }
+
+export function closeTrainingSession(sessionId) {
+  return resultOf(getSupabase().rpc("close_training_session", { target_session_id: sessionId }));
+}

@@ -1,9 +1,8 @@
-import { TRAINING_STATUSES, TRAINING_TYPES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
+import { TRAINING_STATUSES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
 
 const GROUPS = [
   { label: "Por status", field: "status", options: TRAINING_STATUSES },
   { label: "Por urgência", field: "urgency", options: [...TRAINING_URGENCIES, { value: null, label: "Sem urgência" }] },
-  { label: "Por tipo", field: "training_type", options: [...TRAINING_TYPES, { value: null, label: "Sem tipo" }] },
 ];
 
 export default function TrainingSummary({ requests }) {
