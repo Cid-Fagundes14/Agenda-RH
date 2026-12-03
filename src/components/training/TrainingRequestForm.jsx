@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { todayISO } from "@/lib/dates";
-import { TRAINING_MODALITIES, TRAINING_STATUSES, TRAINING_TYPES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
+import { TRAINING_STATUSES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
 
 const FORM_ID = "training-request-form";
 const CERTIFICATE_OPTIONS = [
@@ -97,18 +97,9 @@ export default function TrainingRequestForm({ request, titles, departments, onDi
         department: optional("department"),
         requester: optional("requester"),
         immediate_manager: optional("immediate_manager"),
-        training_type: optional("training_type"),
-        modality: optional("modality"),
-        location: optional("location"),
-        duration_hours: optional("duration_hours"),
         requested_date: optional("requested_date"),
         status: closed ? "finalizado" : values.status,
-        expected_completion_date: optional("expected_completion_date"),
-        training_date: optional("training_date"),
         completion_date: closed ? optional("completion_date") || todayISO() : null,
-        facilitator: optional("facilitator"),
-        estimated_cost: optional("estimated_cost"),
-        actual_cost: optional("actual_cost"),
         certificate_issued: certificateIssued,
         urgency: optional("urgency"),
         notes: optional("notes"),
@@ -141,7 +132,7 @@ export default function TrainingRequestForm({ request, titles, departments, onDi
     >
       <form id={FORM_ID} onSubmit={submit} className="space-y-5">
         <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
-          <legend className="mb-2 text-sm font-semibold">Pedido</legend>
+          <legend className="mb-2 text-sm font-semibold">Colaborador e solicitação</legend>
           {input("employee_name", "Nome do colaborador *", { required: true, maxLength: 160, readOnly: !!request?.employee_id })}
           {input("registration", "Matrícula", { maxLength: 80, readOnly: !!request?.employee_id })}
           {input("employee_role", "Função", { maxLength: 160 })}
@@ -159,22 +150,12 @@ export default function TrainingRequestForm({ request, titles, departments, onDi
               {titles.map(({ id, title }) => <option key={id} value={title} />)}
             </datalist>
           </div>
-          {select("training_type", "Tipo de treinamento", TRAINING_TYPES)}
           {select("urgency", "Nível de urgência", TRAINING_URGENCIES)}
           {input("requested_date", "Data da solicitação", { type: "date" })}
         </fieldset>
 
         <fieldset className="grid min-w-0 gap-3 border-t pt-2 sm:grid-cols-2">
-          <legend className="pr-2 text-sm font-semibold">Planejamento</legend>
           {select("status", "Status", closed ? TRAINING_STATUSES : TRAINING_STATUSES.slice(0, -1), { disabled: closed, empty: "" })}
-          {select("modality", "Modalidade", TRAINING_MODALITIES)}
-          {input("location", "Local", { maxLength: 200 })}
-          {input("facilitator", "Facilitador", { maxLength: 160 })}
-          {input("duration_hours", "Carga horária (h)", { type: "number", min: "0.01", max: "9999999.99", step: "0.01" })}
-          {input("expected_completion_date", "Data prevista de conclusão", { type: "date" })}
-          {input("training_date", request?.convocations?.length ? "Data do treinamento no planejamento" : "Data do treinamento", { type: "date" })}
-          {input("estimated_cost", "Custo estimado (R$)", { type: "number", min: "0", max: "9999999999.99", step: "0.01" })}
-          {input("actual_cost", "Custo real (R$)", { type: "number", min: "0", max: "9999999999.99", step: "0.01" })}
         </fieldset>
 
         <fieldset className="space-y-3 border-t pt-2">

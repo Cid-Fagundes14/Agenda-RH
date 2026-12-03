@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Download, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { listTrainingDepartments, listTrainingRequests, listTrainingTitles, saveTrainingRequest, saveTrainingConvocations } from "@/api/agenda";
-import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession, transferTrainingEnrollment, updateTrainingSessionRecord } from "@/api/trainingSessions";
+import { closeTrainingSession, listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession, transferTrainingEnrollment, updateTrainingSessionRecord } from "@/api/trainingSessions";
 import TrainingEnrollmentForm from "@/components/training/TrainingEnrollmentForm";
 import TrainingSessionForm, { SESSION_CRITICALITIES } from "@/components/training/TrainingSessionForm";
 import TrainingConvocationsDialog from "@/components/training/TrainingConvocationsDialog";
@@ -20,7 +20,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { ATTENDANCE_OPTIONS, canTransferTrainingEnrollment, CONVOCATION_OPTIONS, summarizeConvocations } from "@/lib/trainingConvocations";
 import { formatBR } from "@/lib/dates";
 import { exportTrainingExcel, exportTrainingPdf } from "@/lib/trainingExport";
-import { compareTrainingUrgency, trainingSearchKey, TRAINING_STATUSES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
+import { compareTrainingUrgency, trainingSearchKey, TRAINING_MODALITIES, TRAINING_STATUSES, TRAINING_TYPES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
 
 export const Route = createFileRoute("/_authed/solicitacoes/")({
   head: () => ({ meta: [{ title: "Solicitações de Treinamento · Agenda de RH" }] }),
@@ -60,6 +60,8 @@ function TrainingRequestsPage() {
   const [criticality, setCriticality] = useState("");
   const [sessionForm, setSessionForm] = useState(null);
   const [enrollment, setEnrollment] = useState(null);
+  const [closingSession, setClosingSession] = useState(null);
+  const [closing, setClosing] = useState(false);
   const [removal, setRemoval] = useState(null);
   const [removing, setRemoving] = useState(false);
   const [search, setSearch] = useState("");
@@ -93,6 +95,8 @@ function TrainingRequestsPage() {
   const unassigned = selectedSession ? requests.filter((request) =>
     !request.session_id && request.training_title === selectedSession.training_title) : [];
   const costsBySession = new Map(costs.map((cost) => [cost.session_id, cost]));
+  const selectedCosts = selectedSession && costsBySession.get(selectedSession.id);
+  const readyToClose = selectedSession?.posted_in_system === true && selectedSession?.posted_in_official_sheet === true;
   const orderedSessions = sessions.filter((session) => !criticality || session.criticality === criticality)
     .sort((a, b) => (a.planned_on ?? "9999-12-31").localeCompare(b.planned_on ?? "9999-12-31")
       || (a.start_time ?? "24:00").localeCompare(b.start_time ?? "24:00")
@@ -109,6 +113,23 @@ function TrainingRequestsPage() {
     setAttempt("");
     setAttendance("");
     setOnlyRecall(false);
+  }
+
+  async function closeSession() {
+    if (closing) return;
+    setClosing(true);
+    try {
+      await closeTrainingSession(closingSession.id);
+      setClosingSession(null);
+      await queryClient.invalidateQueries({ queryKey });
+      openScope("");
+      toast.success("Turma encerrada.");
+    } catch {
+      toast.error("Não foi possível encerrar a turma. Confira os dois lançamentos e tente novamente.");
+      await queryClient.invalidateQueries({ queryKey });
+    } finally {
+      setClosing(false);
+    }
   }
 
   async function removeEnrollment() {
@@ -170,8 +191,11 @@ function TrainingRequestsPage() {
         attendance && `Comparecimento: ${ATTENDANCE_OPTIONS.find(({ value }) => value === attendance)?.label}`,
         onlyRecall && "A reconvocar",
       ].filter(Boolean);
-      if (format === "pdf") await exportTrainingPdf(visible, filters);
-      else await exportTrainingExcel(visible, filters);
+      const rows = visible.map((request) => ({
+        ...request, training_date: selectedSession?.planned_on || request.training_date,
+      }));
+      if (format === "pdf") await exportTrainingPdf(rows, filters);
+      else await exportTrainingExcel(rows, filters);
     } catch {
       toast.error("Não foi possível exportar as solicitações. Tente novamente.");
     } finally {
@@ -235,38 +259,49 @@ function TrainingRequestsPage() {
         <div className="space-y-3">
           <RequestFilter label="Todas as criticidades" value={criticality} onChange={setCriticality} options={SESSION_CRITICALITIES} />
           {orderedSessions.length ? (
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {orderedSessions.map((session) => {
-                const cost = costsBySession.get(session.id);
-                return (
-                  <li key={session.id} className="card-surface p-4">
-                    <button type="button" onClick={() => openScope(session.id)} className="block min-h-11 w-full text-left">
-                      <span className="block break-words font-semibold">{session.training_title}</span>
-                      {session.requested_on && (
-                        <span className="block text-sm text-muted-foreground">Solicitação em {formatBR(session.requested_on)}</span>
-                      )}
-                      <span className="block break-words text-sm text-muted-foreground">
-                        {[
-                          session.planned_on ? `Agendamento em ${formatBR(session.planned_on)}` : "Sem agendamento",
-                          session.start_time?.slice(0, 5),
-                          session.provider,
-                        ].filter(Boolean).join(" · ")}
-                      </span>
-                      <span className="text-sm">
-                        {SESSION_CRITICALITIES.find(({ value }) => value === session.criticality)?.label} · {cost?.participant_count ?? 0} inscritos
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            [
+              { title: "Turmas abertas", sessions: orderedSessions.filter((session) => !session.closed_at) },
+              { title: "Turmas encerradas", sessions: orderedSessions.filter((session) => session.closed_at) },
+            ].map((group, index) => group.sessions.length > 0 && (
+              <section key={group.title} className={index ? "space-y-3 border-t pt-4" : "space-y-3"}>
+                <h2 className="text-sm font-semibold">{group.title}</h2>
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {group.sessions.map((session) => {
+                    const cost = costsBySession.get(session.id);
+                    return (
+                      <li key={session.id} className="card-surface p-4">
+                        <button type="button" onClick={() => openScope(session.id)} className="block min-h-11 w-full text-left">
+                          <span className="block break-words font-semibold">{session.training_title}</span>
+                          {session.requested_on && (
+                            <span className="block text-sm text-muted-foreground">Solicitação em {formatBR(session.requested_on)}</span>
+                          )}
+                          <span className="block break-words text-sm text-muted-foreground">
+                            {[
+                              session.planned_on ? `Agendamento em ${formatBR(session.planned_on)}` : "Sem agendamento",
+                              session.start_time?.slice(0, 5),
+                              session.provider,
+                            ].filter(Boolean).join(" · ")}
+                          </span>
+                          <span className="text-sm">
+                            {SESSION_CRITICALITIES.find(({ value }) => value === session.criticality)?.label} · {cost?.participant_count ?? 0} inscritos
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))
           ) : <p className="card-surface p-4 text-sm">{sessions.length ? "Nenhuma turma nesta criticidade." : "Nenhuma turma cadastrada."}</p>}
         </div>
       )}
       {selectedSession && (
         <section className="card-surface mb-4 space-y-3 p-4" aria-label="Detalhes da turma">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="break-words text-lg font-semibold">{selectedSession.training_title}</h2>
+            <div>
+              <h2 className="break-words text-lg font-semibold">{selectedSession.training_title}</h2>
+              {selectedSession.closed_at && <p className="text-sm text-muted-foreground">Turma encerrada</p>}
+            </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => setSessionForm({ session: selectedSession })}
                 className="min-h-11 rounded-md border px-3 text-sm font-medium">Editar turma</button>
@@ -282,10 +317,14 @@ function TrainingRequestsPage() {
               ["Horário", selectedSession.start_time?.slice(0, 5)],
               ["Carga Horária", selectedSession.duration_hours == null ? null : `${hours.format(selectedSession.duration_hours)} h`],
               ["Fornecedor", selectedSession.provider],
+              ["Tipo de treinamento", TRAINING_TYPES.find(({ value }) => value === selectedSession.training_type)?.label],
+              ["Modalidade", TRAINING_MODALITIES.find(({ value }) => value === selectedSession.modality)?.label],
+              ["Local", selectedSession.location],
+              ["Facilitador", selectedSession.facilitator],
               ["Criticidade", SESSION_CRITICALITIES.find(({ value }) => value === selectedSession.criticality)?.label],
-              ["Inscritos", costsBySession.get(selectedSession.id)?.participant_count ?? 0],
+              ["Inscritos ativos", selectedCosts?.participant_count ?? 0],
               ["Custo total", money(selectedSession.total_cost)],
-              ["Custo por colaborador", money(costsBySession.get(selectedSession.id)?.cost_per_employee)],
+              ["Custo por colaborador", money(selectedCosts?.cost_per_employee)],
             ].map(([label, value]) => (
               <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value || value === 0 ? value : "—"}</dd></div>
             ))}
@@ -295,7 +334,17 @@ function TrainingRequestsPage() {
 
       {selectedSession && (
         <TrainingSessionPosting key={selectedSession.id} session={selectedSession}
-          onUpdate={(field, value) => saveSessionRecord(selectedSession.id, field, value)} />
+          onUpdate={(field, value) => saveSessionRecord(selectedSession.id, field, value)}>
+          {!selectedSession.closed_at && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+              {!readyToClose && <p className="text-sm text-muted-foreground">Marque Sim nos dois lançamentos para encerrar a turma.</p>}
+              <button type="button" disabled={!readyToClose} onClick={() => setClosingSession(selectedSession)}
+                className="ml-auto min-h-11 rounded-md border px-3 text-sm font-semibold hover:bg-secondary disabled:opacity-50">
+                Encerrar turma
+              </button>
+            </div>
+          )}
+        </TrainingSessionPosting>
       )}
 
       {query.isPending ? <p role="status" className="text-sm text-muted-foreground">Carregando solicitações...</p> : null}
@@ -378,17 +427,18 @@ function TrainingRequestsPage() {
                   const urgency = TRAINING_URGENCIES.find(({ value }) => value === request.urgency);
                   const status = TRAINING_STATUSES.find(({ value }) => value === request.status);
                   const convocation = summaries.get(request.id);
+                  const trainingDate = request.convocations?.at(-1)?.training_on || selectedSession.planned_on || request.training_date;
                   return (
                     <li key={request.id} className="card-surface flex flex-wrap items-center justify-between gap-3 p-3">
                       <div className="min-w-0 flex-1 basis-44">
-                        <h2 className="break-words text-sm font-semibold">{request.training_title}</h2>
-                        <p className="break-words text-sm text-muted-foreground">
-                          {request.employee_name}{[request.registration, request.department].filter(Boolean).map((part) => ` · ${part}`).join("")}
-                        </p>
+                        <h2 className="break-words text-sm font-semibold">{request.employee_name}</h2>
+                        {(request.registration || request.department) && (
+                          <p className="break-words text-sm text-muted-foreground">{[request.registration, request.department].filter(Boolean).join(" · ")}</p>
+                        )}
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                           <span className="rounded-full bg-secondary px-2 py-1 font-medium">{request.transferred_to_request_id ? "Transferida" : status?.label}</span>
                           <span className={`rounded-full px-2 py-1 font-medium ${urgency?.style || "bg-secondary text-muted-foreground"}`}>{urgency?.label || "Sem urgência"}</span>
-                          {convocation.trainingDate ? <span>Treinamento: {formatBR(convocation.trainingDate)}</span> : request.expected_completion_date ? <span>Prazo: {formatBR(request.expected_completion_date)}</span> : null}
+                          {trainingDate && <span>Treinamento: {formatBR(trainingDate)}</span>}
                           {convocation.attempt !== "0" ? (
                             <span className={`rounded-full px-2 py-1 font-medium ${convocation.attendance === "absent" ? "agenda-danger-surface" : "bg-secondary text-secondary-foreground"}`}>
                               {convocation.label}
@@ -432,6 +482,16 @@ function TrainingRequestsPage() {
                 })}
               </ul>
             )}
+            <dl className="card-surface flex flex-wrap gap-x-8 gap-y-2 p-3 text-sm" aria-label="Totais de convocação e comparecimento">
+              <div className="flex gap-2">
+                <dt className="text-muted-foreground">Convocados</dt>
+                <dd className="font-semibold tabular-nums">{selectedCosts?.invited_count ?? 0}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="text-muted-foreground">Compareceram</dt>
+                <dd className="font-semibold tabular-nums">{selectedCosts?.attended_count ?? 0}</dd>
+              </div>
+            </dl>
           </div>
           <TrainingSummary requests={scopedRequests.filter((request) => !request.transferred_to_request_id)} />
         </div>
@@ -461,6 +521,23 @@ function TrainingRequestsPage() {
           </ul>
         </details>
       )}
+
+      <AlertDialog open={!!closingSession} onOpenChange={(open) => { if (!open && !closing) setClosingSession(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Encerrar esta turma?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A turma “{closingSession?.training_title}” irá para Turmas encerradas. O histórico dos inscritos continuará disponível.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={closing}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction disabled={closing} onClick={(event) => { event.preventDefault(); closeSession(); }}>
+              {closing ? "Encerrando…" : "Confirmar encerramento"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!removal} onOpenChange={(open) => { if (!open && !removing) setRemoval(null); }}>
         <AlertDialogContent>

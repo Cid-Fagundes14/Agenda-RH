@@ -3,7 +3,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 
-function PostingControl({ field, label, value, onUpdate }) {
+function PostingControl({ field, label, value, onUpdate, locked }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
 
@@ -28,7 +28,7 @@ function PostingControl({ field, label, value, onUpdate }) {
           <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby={field}>
             <span className="text-xs text-muted-foreground">Não informado</span>
             {[true, false].map((option) => (
-              <button key={String(option)} type="button" disabled={saving} onClick={() => save(option)}
+              <button key={String(option)} type="button" disabled={saving || locked} onClick={() => save(option)}
                 className="min-h-10 rounded-md border px-3 text-sm font-medium hover:bg-secondary disabled:opacity-60">
                 {option ? "Sim" : "Não"}
               </button>
@@ -37,7 +37,7 @@ function PostingControl({ field, label, value, onUpdate }) {
         ) : (
           <div className="flex items-center gap-2">
             <span aria-live="polite" className="text-sm font-medium">{value ? "Sim" : "Não"}</span>
-            <Switch checked={value} disabled={saving} aria-labelledby={field} onCheckedChange={save} />
+            <Switch checked={value} disabled={saving || locked} aria-labelledby={field} onCheckedChange={save} />
           </div>
         )}
       </div>
@@ -86,19 +86,20 @@ function PostingNotes({ value, onUpdate }) {
   );
 }
 
-export default function TrainingSessionPosting({ session, onUpdate }) {
+export default function TrainingSessionPosting({ session, onUpdate, children }) {
   return (
     <section aria-label="Registros da turma" className="card-surface mb-4 space-y-3 p-4">
       <h2 className="text-sm font-semibold">Registros da turma</h2>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="grid gap-2">
           <PostingControl field="posted_in_system" label="Lançado no sistema"
-            value={session.posted_in_system} onUpdate={onUpdate} />
+            value={session.posted_in_system} locked={!!session.closed_at} onUpdate={onUpdate} />
           <PostingControl field="posted_in_official_sheet" label="Lançado na planilha oficial"
-            value={session.posted_in_official_sheet} onUpdate={onUpdate} />
+            value={session.posted_in_official_sheet} locked={!!session.closed_at} onUpdate={onUpdate} />
         </div>
         <PostingNotes value={session.posting_notes} onUpdate={onUpdate} />
       </div>
+      {children}
     </section>
   );
 }
