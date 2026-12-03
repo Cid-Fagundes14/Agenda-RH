@@ -13,7 +13,7 @@ export const ATTENDANCE_OPTIONS = [
 export function summarizeConvocations(request) {
   const attempts = request.convocations ?? [];
   const latest = attempts.at(-1);
-  const open = request.status !== "finalizado";
+  const open = request.status !== "finalizado" && !request.transferred_to_request_id;
   const needsRecall = open && attempts.length === 1 && latest.attendance === "absent";
   const twoAbsences = open && attempts.length === 2 && latest.attendance === "absent";
   const attendance = ATTENDANCE_OPTIONS.find(({ value }) => value === latest?.attendance)?.label;

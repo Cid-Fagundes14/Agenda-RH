@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Download, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { listTrainingDepartments, listTrainingRequests, listTrainingTitles, saveTrainingRequest, saveTrainingConvocations } from "@/api/agenda";
-import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession } from "@/api/trainingSessions";
+import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession, transferTrainingEnrollment } from "@/api/trainingSessions";
 import TrainingEnrollmentForm from "@/components/training/TrainingEnrollmentForm";
 import TrainingSessionForm, { SESSION_CRITICALITIES } from "@/components/training/TrainingSessionForm";
 import TrainingConvocationsDialog from "@/components/training/TrainingConvocationsDialog";
@@ -42,7 +42,14 @@ function RequestFilter({ label, value, onChange, options }) {
 
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const hours = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const ENROLLMENT_STATUSES = [...TRAINING_STATUSES, { value: "transferida", label: "Transferida" }];
 const money = (amount) => amount == null ? "—" : currency.format(amount);
+
+function orderedSessionsForTransfer(sessions, request) {
+  return sessions.filter((session) => session.id !== request.session_id && session.training_title === request.training_title)
+    .sort((a, b) => (a.planned_on ?? "9999-12-31").localeCompare(b.planned_on ?? "9999-12-31")
+      || (a.start_time ?? "24:00").localeCompare(b.start_time ?? "24:00"));
+}
 
 function TrainingRequestsPage() {
   const { user } = useAuth();
@@ -129,7 +136,7 @@ function TrainingRequestsPage() {
   const visible = scopedRequests.filter((request) => (
     (!training || request.training_title === training) &&
     (!department || request.department === department) &&
-    (!status || request.status === status) &&
+    (!status || (request.transferred_to_request_id ? "transferida" : request.status) === status) &&
     (!urgency || request.urgency === urgency) &&
     (!attempt || summaries.get(request.id).attempt === attempt) &&
     (!attendance || summaries.get(request.id).attendance === attendance) &&
@@ -144,7 +151,7 @@ function TrainingRequestsPage() {
       const filters = [
         training && `Treinamento: ${training}`,
         department && `Área: ${department}`,
-        status && `Status: ${TRAINING_STATUSES.find(({ value }) => value === status)?.label}`,
+        status && `Status: ${ENROLLMENT_STATUSES.find(({ value }) => value === status)?.label}`,
         urgency && `Urgência: ${TRAINING_URGENCIES.find(({ value }) => value === urgency)?.label}`,
         term && `Busca: ${search.trim()}`,
         attempt && `Convocação: ${CONVOCATION_OPTIONS.find(({ value }) => value === attempt)?.label}`,
@@ -174,13 +181,22 @@ function TrainingRequestsPage() {
         ...current,
         requests: current.requests.map((request) => request.id === id ? saved : request),
       }));
+      setConvocationsFor(saved);
       toast.success("Convocações salvas.");
     } else {
+      setConvocationsFor(null);
       toast.error("Esta solicitação mudou em outra tela. Abra as convocações atualizadas para editar.");
     }
+    await queryClient.invalidateQueries({ queryKey });
+    return saved;
+  };
+
+  async function transferEnrollment(requestId, sessionId) {
+    await transferTrainingEnrollment(requestId, sessionId);
     setConvocationsFor(null);
     await queryClient.invalidateQueries({ queryKey });
-  };
+    toast.success("Colaborador transferido para a outra turma.");
+  }
 
   return (
     <div>
@@ -285,7 +301,7 @@ function TrainingRequestsPage() {
               <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 <RequestFilter label="Todos os treinamentos" value={training} onChange={setTraining} options={titles.map(({ title }) => ({ value: title, label: title }))} />
                 <RequestFilter label="Todos os departamentos" value={department} onChange={setDepartment} options={departments.map(({ title }) => ({ value: title, label: title }))} />
-                <RequestFilter label="Todos os status" value={status} onChange={setStatus} options={TRAINING_STATUSES} />
+                <RequestFilter label="Todos os status" value={status} onChange={setStatus} options={ENROLLMENT_STATUSES} />
                 <RequestFilter label="Todas as urgências" value={urgency} onChange={setUrgency} options={TRAINING_URGENCIES} />
               </div>
               <details>
@@ -348,7 +364,7 @@ function TrainingRequestsPage() {
                           {request.employee_name}{[request.registration, request.department].filter(Boolean).map((part) => ` · ${part}`).join("")}
                         </p>
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                          <span className="rounded-full bg-secondary px-2 py-1 font-medium">{status?.label}</span>
+                          <span className="rounded-full bg-secondary px-2 py-1 font-medium">{request.transferred_to_request_id ? "Transferida" : status?.label}</span>
                           <span className={`rounded-full px-2 py-1 font-medium ${urgency?.style || "bg-secondary text-muted-foreground"}`}>{urgency?.label || "Sem urgência"}</span>
                           {convocation.trainingDate ? <span>Treinamento: {formatBR(convocation.trainingDate)}</span> : request.expected_completion_date ? <span>Prazo: {formatBR(request.expected_completion_date)}</span> : null}
                           {convocation.attempt !== "0" ? (
@@ -365,19 +381,21 @@ function TrainingRequestsPage() {
                           className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary">
                           Convocações
                         </button>
-                        <button
-                          type="button"
-                          aria-label={`Editar solicitação de ${request.employee_name}: ${request.training_title}`}
-                          onClick={() => setForm(request)}
-                          className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary"
-                        >
-                          Editar
-                        </button>
-                        <button type="button" onClick={() => setRemoval(request)}
-                          aria-label={`Remover ${request.employee_name} da turma`}
-                          className="min-h-11 rounded-md border px-3 text-sm font-medium agenda-danger-text hover:bg-secondary">
-                          Remover da turma
-                        </button>
+                        {!request.transferred_to_request_id && (<>
+                          <button
+                            type="button"
+                            aria-label={`Editar solicitação de ${request.employee_name}: ${request.training_title}`}
+                            onClick={() => setForm(request)}
+                            className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary"
+                          >
+                            Editar
+                          </button>
+                          <button type="button" onClick={() => setRemoval(request)}
+                            aria-label={`Remover ${request.employee_name} da turma`}
+                            className="min-h-11 rounded-md border px-3 text-sm font-medium agenda-danger-text hover:bg-secondary">
+                            Remover da turma
+                          </button>
+                        </>)}
                       </div>
                     </li>
                   );
@@ -385,7 +403,7 @@ function TrainingRequestsPage() {
               </ul>
             )}
           </div>
-          <TrainingSummary requests={scopedRequests} />
+          <TrainingSummary requests={scopedRequests.filter((request) => !request.transferred_to_request_id)} />
         </div>
       ) : null}
 
@@ -444,7 +462,13 @@ function TrainingRequestsPage() {
           }} />
       )}
       {convocationsFor ? (
-        <TrainingConvocationsDialog request={convocationsFor} onDismiss={() => setConvocationsFor(null)} onSave={saveConvocations} />
+        <TrainingConvocationsDialog
+          request={convocationsFor}
+          destinations={orderedSessionsForTransfer(sessions, convocationsFor)}
+          onDismiss={() => setConvocationsFor(null)}
+          onSave={saveConvocations}
+          onTransfer={transferEnrollment}
+        />
       ) : null}
       {form ? (
         <TrainingRequestForm request={form.id ? form : null} titles={titles} departments={departments} onDismiss={() => setForm(null)} onSave={save} />

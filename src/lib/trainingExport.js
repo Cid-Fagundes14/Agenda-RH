@@ -39,7 +39,7 @@ function reportRows(requests) {
     return {
       request, attempts, trainingDate,
       latest: attempts.at(-1),
-      status: labelFor(TRAINING_STATUSES, request.status),
+      status: request.transferred_to_request_id ? "Transferida" : labelFor(TRAINING_STATUSES, request.status),
       urgency: labelFor(TRAINING_URGENCIES, request.urgency),
       certificate: certificateLabel(request.certificate_issued),
     };
