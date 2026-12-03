@@ -46,6 +46,17 @@ const hours = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const ENROLLMENT_STATUSES = [...TRAINING_STATUSES, { value: "transferida", label: "Transferida" }];
 const money = (amount) => amount == null ? "—" : currency.format(amount);
 
+const SESSION_STAGES = [
+  { value: "requested", label: "Solicitados", color: "#64748B" },
+  { value: "scheduled", label: "Agendados", color: "#2563EB" },
+  { value: "closed", label: "Finalizados", color: "#059669" },
+];
+
+function sessionStage(session) {
+  if (session.closed_at) return "closed";
+  return session.planned_on ? "scheduled" : "requested";
+}
+
 function orderedSessionsForTransfer(sessions, request) {
   return sessions.filter((session) => session.id !== request.session_id && session.training_title === request.training_title)
     .sort((a, b) => (a.planned_on ?? "9999-12-31").localeCompare(b.planned_on ?? "9999-12-31")
@@ -57,6 +68,7 @@ function TrainingRequestsPage() {
   const queryClient = useQueryClient();
   const queryKey = ["training-requests", user?.id];
   const [scope, setScope] = useState("");
+  const [sessionStageTab, setSessionStageTab] = useState(null);
   const [criticality, setCriticality] = useState("");
   const [sessionForm, setSessionForm] = useState(null);
   const [enrollment, setEnrollment] = useState(null);
@@ -104,6 +116,11 @@ function TrainingRequestsPage() {
       || a.training_title.localeCompare(b.training_title, "pt-BR")
       || b.created_at.localeCompare(a.created_at));
 
+  const sessionColumns = SESSION_STAGES.map((stage) => ({
+    ...stage, sessions: orderedSessions.filter((session) => sessionStage(session) === stage.value),
+  }));
+  const mobileStage = sessionStageTab ?? sessionColumns.find((column) => column.sessions.length)?.value ?? "requested";
+
   function openScope(value) {
     setScope(value);
     setFiltersOpen(false);
@@ -124,6 +141,7 @@ function TrainingRequestsPage() {
       await closeTrainingSession(closingSession.id);
       setClosingSession(null);
       await queryClient.invalidateQueries({ queryKey });
+      setSessionStageTab("closed");
       openScope("");
       toast.success("Turma encerrada.");
     } catch {
@@ -163,6 +181,7 @@ function TrainingRequestsPage() {
     const saved = await saveTrainingSession(id, fields);
     await queryClient.invalidateQueries({ queryKey });
     setSessionForm(null);
+    setSessionStageTab(sessionStage(saved));
     openScope(saved.id);
     toast.success(id ? "Turma atualizada." : "Turma cadastrada.");
   }
@@ -262,41 +281,58 @@ function TrainingRequestsPage() {
       {query.data && !scope && (
         <div className="space-y-3">
           <RequestFilter label="Todas as criticidades" value={criticality} onChange={setCriticality} options={SESSION_CRITICALITIES} />
-          {orderedSessions.length ? (
-            [
-              { title: "Turmas abertas", sessions: orderedSessions.filter((session) => !session.closed_at) },
-              { title: "Turmas encerradas", sessions: orderedSessions.filter((session) => session.closed_at) },
-            ].map((group, index) => group.sessions.length > 0 && (
-              <section key={group.title} className={index ? "space-y-3 border-t pt-4" : "space-y-3"}>
-                <h2 className="text-sm font-semibold">{group.title}</h2>
-                <ul className="grid gap-3 sm:grid-cols-2">
-                  {group.sessions.map((session) => {
-                    const cost = costsBySession.get(session.id);
-                    return (
-                      <li key={session.id} className="card-surface p-4">
-                        <button type="button" onClick={() => openScope(session.id)} className="block min-h-11 w-full text-left">
-                          <span className="block break-words font-semibold">{session.training_title}</span>
-                          {session.requested_on && (
-                            <span className="block text-sm text-muted-foreground">Solicitação em {formatBR(session.requested_on)}</span>
-                          )}
-                          <span className="block break-words text-sm text-muted-foreground">
-                            {[
-                              session.planned_on ? `Agendamento em ${formatBR(session.planned_on)}` : "Sem agendamento",
-                              session.start_time?.slice(0, 5),
-                              session.provider,
-                            ].filter(Boolean).join(" · ")}
-                          </span>
-                          <span className="text-sm">
-                            {SESSION_CRITICALITIES.find(({ value }) => value === session.criticality)?.label} · {cost?.participant_count ?? 0} inscritos
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+          <div className="grid grid-cols-3 gap-1 rounded-md border p-1 agenda-panel lg:hidden" aria-label="Etapas dos treinamentos">
+            {sessionColumns.map((column) => (
+              <button key={column.value} type="button" onClick={() => setSessionStageTab(column.value)}
+                aria-pressed={mobileStage === column.value}
+                className="min-h-11 rounded-md px-1 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-sidebar-primary aria-pressed:shadow-sm">
+                {column.label} <span className="tabular-nums">{column.sessions.length}</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            {sessionColumns.map((column) => (
+              <section key={column.value} aria-labelledby={`training-stage-${column.value}`}
+                className={`agenda-panel min-w-0 rounded-lg border p-3 ${mobileStage === column.value ? "" : "hidden lg:block"}`}>
+                <header className="mb-3 flex items-center gap-2">
+                  <span className="size-2.5 rounded-full" style={{ backgroundColor: column.color }} aria-hidden="true" />
+                  <h2 id={`training-stage-${column.value}`} className="font-heading text-sm font-semibold text-sidebar-primary">{column.label}</h2>
+                  <span className="text-xs font-medium tabular-nums text-muted-foreground">{column.sessions.length}</span>
+                </header>
+                {column.sessions.length ? (
+                  <ul className="space-y-2">
+                    {column.sessions.map((session) => {
+                      const cost = costsBySession.get(session.id);
+                      return (
+                        <li key={session.id} className="card-surface">
+                          <button type="button" onClick={() => openScope(session.id)} className="block min-h-11 w-full rounded-md p-3 text-left hover:bg-secondary">
+                            <span className="block break-words text-sm font-semibold">{session.training_title}</span>
+                            {session.requested_on && (
+                              <span className="block text-xs text-muted-foreground">Solicitação em {formatBR(session.requested_on)}</span>
+                            )}
+                            <span className="block break-words text-xs text-muted-foreground">
+                              {[
+                                session.planned_on ? `Agendamento em ${formatBR(session.planned_on)}` : "Sem agendamento",
+                                session.start_time?.slice(0, 5),
+                                session.provider,
+                              ].filter(Boolean).join(" · ")}
+                            </span>
+                            <span className="mt-1 block text-xs">
+                              {SESSION_CRITICALITIES.find(({ value }) => value === session.criticality)?.label} · {cost?.participant_count ?? 0} inscritos
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="rounded-md border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">
+                    Nenhuma turma nesta etapa.
+                  </p>
+                )}
               </section>
-            ))
-          ) : <p className="card-surface p-4 text-sm">{sessions.length ? "Nenhuma turma nesta criticidade." : "Nenhuma turma cadastrada."}</p>}
+            ))}
+          </div>
         </div>
       )}
       {selectedSession && (
