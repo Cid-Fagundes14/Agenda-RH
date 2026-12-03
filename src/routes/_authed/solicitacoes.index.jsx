@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, Plus, Search } from "lucide-react";
+import { Download, Filter, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { listTrainingDepartments, listTrainingRequests, listTrainingTitles, saveTrainingRequest, saveTrainingConvocations } from "@/api/agenda";
 import { closeTrainingSession, listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession, transferTrainingEnrollment, updateTrainingSessionRecord } from "@/api/trainingSessions";
@@ -64,6 +64,7 @@ function TrainingRequestsPage() {
   const [closing, setClosing] = useState(false);
   const [removal, setRemoval] = useState(null);
   const [removing, setRemoving] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [training, setTraining] = useState("");
   const [department, setDepartment] = useState("");
@@ -105,6 +106,7 @@ function TrainingRequestsPage() {
 
   function openScope(value) {
     setScope(value);
+    setFiltersOpen(false);
     setSearch("");
     setTraining("");
     setDepartment("");
@@ -165,7 +167,9 @@ function TrainingRequestsPage() {
     toast.success(id ? "Turma atualizada." : "Turma cadastrada.");
   }
   const term = trainingSearchKey(search);
+  const activeFilterCount = extraFilterCount + [term, training, department, status, urgency].filter(Boolean).length;
   const summaries = new Map(requests.map((request) => [request.id, summarizeConvocations(request)]));
+  const absentCount = scopedRequests.filter((request) => summaries.get(request.id).attendance === "absent").length;
   const visible = scopedRequests.filter((request) => (
     (!training || request.training_title === training) &&
     (!department || request.department === department) &&
@@ -358,42 +362,18 @@ function TrainingRequestsPage() {
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_270px]">
           <div className="min-w-0 space-y-3">
             <div className="card-surface agenda-panel space-y-3 p-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  aria-label="Buscar solicitações"
-                  placeholder="Buscar colaborador, matrícula, treinamento ou área"
-                  maxLength={200}
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  className="min-h-11 bg-card pl-9"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-                <RequestFilter label="Todos os treinamentos" value={training} onChange={setTraining} options={titles.map(({ title }) => ({ value: title, label: title }))} />
-                <RequestFilter label="Todos os departamentos" value={department} onChange={setDepartment} options={departments.map(({ title }) => ({ value: title, label: title }))} />
-                <RequestFilter label="Todos os status" value={status} onChange={setStatus} options={ENROLLMENT_STATUSES} />
-                <RequestFilter label="Todas as urgências" value={urgency} onChange={setUrgency} options={TRAINING_URGENCIES} />
-              </div>
-              <details>
-                <summary className="w-fit cursor-pointer rounded px-1 py-2 text-sm font-medium focus-visible:outline-ring">
-                  Mais filtros{extraFilterCount ? ` (${extraFilterCount})` : ""}
-                </summary>
-                <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                  <RequestFilter label="Todas as convocações" value={attempt} onChange={(value) => { setAttempt(value); setOnlyRecall(false); if (value === "0") setAttendance(""); }}
-                    options={CONVOCATION_OPTIONS} />
-                  <RequestFilter label="Todos os comparecimentos" value={attendance} onChange={(value) => { setAttendance(value); setOnlyRecall(false); if (value && attempt === "0") setAttempt(""); }}
-                    options={ATTENDANCE_OPTIONS} />
-                  <label className="flex min-h-11 w-fit items-center gap-2 text-sm">
-                    <input type="checkbox" checked={onlyRecall} onChange={(event) => {
-                      setOnlyRecall(event.target.checked);
-                      if (event.target.checked) { setAttempt(""); setAttendance(""); }
-                    }} />
-                    A reconvocar
-                  </label>
-                </div>
-              </details>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" aria-label="Filtros" aria-controls="training-filters" aria-expanded={filtersOpen}
+                  title="Filtros" onClick={() => setFiltersOpen((open) => !open)}
+                  className="relative grid size-11 place-items-center rounded-md border bg-card hover:bg-secondary">
+                  <Filter className="size-4" aria-hidden="true" />
+                  {activeFilterCount > 0 && (
+                    <span aria-label={`${activeFilterCount} filtros ativos`}
+                      className="absolute right-0.5 top-0.5 rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
                 <p aria-live="polite" className="text-xs text-muted-foreground">
                   {visible.length} {visible.length === 1 ? "solicitação nos resultados" : "solicitações nos resultados"}
                 </p>
@@ -415,7 +395,59 @@ function TrainingRequestsPage() {
                   ))}
                 </div>
               </div>
+              <div id="training-filters" hidden={!filtersOpen} className="space-y-3 border-t pt-3">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    aria-label="Buscar solicitações"
+                    placeholder="Buscar colaborador, matrícula, treinamento ou área"
+                    maxLength={200}
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    className="min-h-11 bg-card pl-9"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                  <RequestFilter label="Todos os treinamentos" value={training} onChange={setTraining} options={titles.map(({ title }) => ({ value: title, label: title }))} />
+                  <RequestFilter label="Todos os departamentos" value={department} onChange={setDepartment} options={departments.map(({ title }) => ({ value: title, label: title }))} />
+                  <RequestFilter label="Todos os status" value={status} onChange={setStatus} options={ENROLLMENT_STATUSES} />
+                  <RequestFilter label="Todas as urgências" value={urgency} onChange={setUrgency} options={TRAINING_URGENCIES} />
+                </div>
+                <details>
+                  <summary className="w-fit cursor-pointer rounded px-1 py-2 text-sm font-medium focus-visible:outline-ring">
+                    Mais filtros{extraFilterCount ? ` (${extraFilterCount})` : ""}
+                  </summary>
+                  <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                    <RequestFilter label="Todas as convocações" value={attempt} onChange={(value) => { setAttempt(value); setOnlyRecall(false); if (value === "0") setAttendance(""); }}
+                      options={CONVOCATION_OPTIONS} />
+                    <RequestFilter label="Todos os comparecimentos" value={attendance} onChange={(value) => { setAttendance(value); setOnlyRecall(false); if (value && attempt === "0") setAttempt(""); }}
+                      options={ATTENDANCE_OPTIONS} />
+                    <label className="flex min-h-11 w-fit items-center gap-2 text-sm">
+                      <input type="checkbox" checked={onlyRecall} onChange={(event) => {
+                        setOnlyRecall(event.target.checked);
+                        if (event.target.checked) { setAttempt(""); setAttendance(""); }
+                      }} />
+                      A reconvocar
+                    </label>
+                  </div>
+                </details>
+              </div>
             </div>
+
+            <dl className="card-surface flex flex-wrap gap-x-8 gap-y-2 p-3 text-sm" aria-label="Totais de convocação e comparecimento">
+              <div className="flex gap-2">
+                <dt className="text-muted-foreground">Convocados</dt>
+                <dd className="font-semibold tabular-nums">{selectedCosts?.invited_count ?? 0}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="text-muted-foreground">Compareceram</dt>
+                <dd className="font-semibold tabular-nums">{selectedCosts?.attended_count ?? 0}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="text-muted-foreground">Não compareceram</dt>
+                <dd className="font-semibold tabular-nums">{absentCount}</dd>
+              </div>
+            </dl>
 
             {visible.length === 0 ? (
               <p className="card-surface p-4 text-sm text-muted-foreground">
@@ -482,16 +514,7 @@ function TrainingRequestsPage() {
                 })}
               </ul>
             )}
-            <dl className="card-surface flex flex-wrap gap-x-8 gap-y-2 p-3 text-sm" aria-label="Totais de convocação e comparecimento">
-              <div className="flex gap-2">
-                <dt className="text-muted-foreground">Convocados</dt>
-                <dd className="font-semibold tabular-nums">{selectedCosts?.invited_count ?? 0}</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="text-muted-foreground">Compareceram</dt>
-                <dd className="font-semibold tabular-nums">{selectedCosts?.attended_count ?? 0}</dd>
-              </div>
-            </dl>
+
           </div>
           <TrainingSummary requests={scopedRequests.filter((request) => !request.transferred_to_request_id)} />
         </div>
