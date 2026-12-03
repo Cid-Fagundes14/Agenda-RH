@@ -19,7 +19,6 @@ export const listTrainingSessionCosts = () => list("training_session_costs", "se
 
 export async function saveTrainingSession(id, fields) {
   const client = getSupabase();
-  if (id) return resultOf(client.from("training_sessions").update(fields).eq("id", id).select().single());
 
   const title = fields.training_title;
   const findTitle = async () => (await listTrainingTitles()).find((item) => item.title.toLowerCase() === title.toLowerCase())?.title;
@@ -30,7 +29,10 @@ export async function saveTrainingSession(id, fields) {
     canonical = data?.title ?? await findTitle();
     if (!canonical) throw new Error("Não foi possível confirmar o título do treinamento.");
   }
-  return resultOf(client.from("training_sessions").insert({ ...fields, training_title: canonical }).select().single());
+  const values = { ...fields, training_title: canonical };
+  const table = client.from("training_sessions");
+  const operation = id ? table.update(values).eq("id", id) : table.insert(values);
+  return resultOf(operation.select().single());
 }
 
 export function createTrainingEmployee(fields) {
