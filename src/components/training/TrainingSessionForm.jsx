@@ -69,6 +69,8 @@ export default function TrainingSessionForm({ session, titles, onDismiss, onSave
           </div>
           {field("requested_on", "Data da solicitação", { type: "date", defaultValue: session ? session.requested_on ?? "" : todayISO() })}
           {field("planned_on", "Data do Agendamento", { type: "date" })}
+          {field("start_time", "Horário", { type: "time" })}
+          {field("duration_hours", "Carga Horária (h)", { type: "number", min: "0.01", max: "9999999.99", step: "0.01" })}
           {field("provider", "Fornecedor", { maxLength: 160 })}
           {field("total_cost", "Custo total (R$)", { type: "number", min: "0", max: "9999999999.99", step: "0.01" })}
         </div>
