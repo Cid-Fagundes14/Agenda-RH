@@ -19,12 +19,10 @@ export default function TrainingSessionForm({ session, titles, onDismiss, onSave
     if (saving) return;
     const form = new FormData(event.currentTarget);
     const fields = Object.fromEntries([...form].map(([key, value]) => [key, value.trim() || null]));
-    if (!session) {
-      fields.training_title = fields.training_title?.replace(/\s+/g, " ");
-      if (!fields.training_title) {
-        setError("Informe o título do treinamento.");
-        return;
-      }
+    fields.training_title = fields.training_title?.replace(/\s+/g, " ");
+    if (!fields.training_title) {
+      setError("Informe o título do treinamento.");
+      return;
     }
     setSaving(true);
     setError("");
@@ -54,7 +52,7 @@ export default function TrainingSessionForm({ session, titles, onDismiss, onSave
         {saving ? "Salvando…" : "Salvar turma"}
       </button>}>
       <form id="training-session-form" onSubmit={submit} className="space-y-4">
-        {field("training_title", "Treinamento", { required: true, maxLength: 200, disabled: saving || !!session, list: "session-titles" })}
+        {field("training_title", "Treinamento", { required: true, maxLength: 200, list: "session-titles" })}
         <datalist id="session-titles">
           {titles.map(({ id, title }) => <option key={id} value={title} />)}
         </datalist>
