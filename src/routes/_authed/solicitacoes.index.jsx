@@ -380,36 +380,36 @@ function TrainingRequestsPage() {
                           ) : null}
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-start gap-2">
-                        <div className="flex flex-col items-start gap-2">
+                      <div className="flex max-w-full flex-col items-start gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button type="button"
                             aria-label={`Convocações de ${request.employee_name}: ${request.training_title}`}
                             onClick={() => openConvocations(request)}
                             className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary">
                             Convocações
                           </button>
-                          {canTransferTrainingEnrollment(request) && (
-                            <button type="button" onClick={() => openConvocations(request, true)}
-                              className="min-h-11 rounded-md bg-destructive px-3 text-sm font-semibold text-destructive-foreground hover:brightness-90">
-                              Transferir para outra turma
-                            </button>
+                          {!request.transferred_to_request_id && (
+                            <>
+                              <button type="button"
+                                aria-label={`Editar solicitação de ${request.employee_name}: ${request.training_title}`}
+                                onClick={() => setForm(request)}
+                                className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary">
+                                Editar
+                              </button>
+                              <button type="button" onClick={() => setRemoval(request)}
+                                aria-label={`Remover ${request.employee_name} da turma`}
+                                className="min-h-11 rounded-md border px-3 text-sm font-medium agenda-danger-text hover:bg-secondary">
+                                Remover da turma
+                              </button>
+                            </>
                           )}
                         </div>
-                        {!request.transferred_to_request_id && (<>
-                          <button
-                            type="button"
-                            aria-label={`Editar solicitação de ${request.employee_name}: ${request.training_title}`}
-                            onClick={() => setForm(request)}
-                            className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary"
-                          >
-                            Editar
+                        {canTransferTrainingEnrollment(request) && (
+                          <button type="button" onClick={() => openConvocations(request, true)}
+                            className="agenda-danger-surface min-h-8 rounded-md px-2 py-1 text-left text-xs font-semibold hover:underline">
+                            Transferir para outra turma
                           </button>
-                          <button type="button" onClick={() => setRemoval(request)}
-                            aria-label={`Remover ${request.employee_name} da turma`}
-                            className="min-h-11 rounded-md border px-3 text-sm font-medium agenda-danger-text hover:bg-secondary">
-                            Remover da turma
-                          </button>
-                        </>)}
+                        )}
                       </div>
                     </li>
                   );
