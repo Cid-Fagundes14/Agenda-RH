@@ -41,6 +41,7 @@ function RequestFilter({ label, value, onChange, options }) {
 }
 
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const hours = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const money = (amount) => amount == null ? "—" : currency.format(amount);
 
 function TrainingRequestsPage() {
@@ -85,6 +86,7 @@ function TrainingRequestsPage() {
   const costsBySession = new Map(costs.map((cost) => [cost.session_id, cost]));
   const orderedSessions = sessions.filter((session) => !criticality || session.criticality === criticality)
     .sort((a, b) => (a.planned_on ?? "9999-12-31").localeCompare(b.planned_on ?? "9999-12-31")
+      || (a.start_time ?? "24:00").localeCompare(b.start_time ?? "24:00")
       || a.training_title.localeCompare(b.training_title, "pt-BR")
       || b.created_at.localeCompare(a.created_at));
 
@@ -211,7 +213,11 @@ function TrainingRequestsPage() {
                         <span className="block text-sm text-muted-foreground">Solicitação em {formatBR(session.requested_on)}</span>
                       )}
                       <span className="block break-words text-sm text-muted-foreground">
-                        {[session.planned_on ? `Agendamento em ${formatBR(session.planned_on)}` : "Sem agendamento", session.provider].filter(Boolean).join(" · ")}
+                        {[
+                          session.planned_on ? `Agendamento em ${formatBR(session.planned_on)}` : "Sem agendamento",
+                          session.start_time?.slice(0, 5),
+                          session.provider,
+                        ].filter(Boolean).join(" · ")}
                       </span>
                       <span className="text-sm">
                         {SESSION_CRITICALITIES.find(({ value }) => value === session.criticality)?.label} · {cost?.participant_count ?? 0} inscritos
@@ -240,6 +246,8 @@ function TrainingRequestsPage() {
               ["Solicitante", selectedSession.requester],
               ["Data da solicitação", formatBR(selectedSession.requested_on)],
               ["Data do Agendamento", formatBR(selectedSession.planned_on)],
+              ["Horário", selectedSession.start_time?.slice(0, 5)],
+              ["Carga Horária", selectedSession.duration_hours == null ? null : `${hours.format(selectedSession.duration_hours)} h`],
               ["Fornecedor", selectedSession.provider],
               ["Criticidade", SESSION_CRITICALITIES.find(({ value }) => value === selectedSession.criticality)?.label],
               ["Inscritos", costsBySession.get(selectedSession.id)?.participant_count ?? 0],
