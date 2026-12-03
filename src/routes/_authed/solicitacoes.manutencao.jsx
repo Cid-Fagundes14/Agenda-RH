@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/AuthContext";
 import { formatBR, todayISO } from "@/lib/dates";
 import {
-  compareMaintenance, maintenanceIsOverdue, MAINTENANCE_CRITICALITIES, MAINTENANCE_STATUSES,
+  compareMaintenance, maintenanceIsOverdue, maintenanceStatus, MAINTENANCE_CRITICALITIES, MAINTENANCE_STATUSES,
 } from "@/lib/maintenanceRequests";
 import { trainingSearchKey } from "@/lib/trainingRequests";
 
@@ -27,7 +27,7 @@ function MaintenanceSummary({ requests, overdueCount, onlyOverdue, onToggleOverd
           {options.map(({ value, label }) => (
             <div key={value} className="flex justify-between gap-2">
               <dt>{label}</dt>
-              <dd className="tabular-nums">{requests.filter((request) => request[field] === value).length}</dd>
+              <dd className="tabular-nums">{requests.filter((request) => (field === "status" ? maintenanceStatus(request.status) : request[field]) === value).length}</dd>
             </div>
           ))}
         </dl>
@@ -144,14 +144,14 @@ function MaintenancePage() {
               </p>
             )}
             {visible.map((request) => {
-              const status = MAINTENANCE_STATUSES.find(({ value }) => value === request.status);
+              const status = MAINTENANCE_STATUSES.find(({ value }) => value === maintenanceStatus(request.status));
               const criticality = MAINTENANCE_CRITICALITIES.find(({ value }) => value === request.criticality);
               return (
                 <article key={request.id} className="card-surface flex flex-wrap items-start justify-between gap-3 p-4">
                   <div className="min-w-0 flex-1 basis-48 space-y-2">
                     <h2 className="break-words text-sm font-semibold">{request.title}</h2>
                     <p className="break-words text-xs text-muted-foreground">
-                      {[formatBR(request.opened_on), request.requester, request.service_area].filter(Boolean).join(" · ")}
+                      {[request.opened_on && formatBR(request.opened_on), request.requester, request.service_area].filter(Boolean).join(" · ")}
                     </p>
                     {request.maintenance_note_number && (
                       <p className="break-words text-xs font-medium">Nota nº {request.maintenance_note_number}</p>

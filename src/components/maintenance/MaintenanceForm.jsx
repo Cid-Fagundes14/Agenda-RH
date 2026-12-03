@@ -3,13 +3,13 @@ import ResponsiveDialog from "@/components/ui-shared/ResponsiveDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { todayISO } from "@/lib/dates";
-import { MAINTENANCE_CRITICALITIES, MAINTENANCE_STATUSES } from "@/lib/maintenanceRequests";
+import { MAINTENANCE_CRITICALITIES, MAINTENANCE_STATUSES, maintenanceStatus } from "@/lib/maintenanceRequests";
 
 const FORM_ID = "maintenance-request-form";
 const TEXT_FIELDS = ["description", "requester", "service_area", "response", "resolution", "maintenance_note_number"];
 
 export default function MaintenanceForm({ request, onDismiss, onSave }) {
+  const [status, setStatus] = useState(() => maintenanceStatus(request?.status ?? "pendente"));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -30,9 +30,9 @@ export default function MaintenanceForm({ request, onDismiss, onSave }) {
       await onSave(request?.id, {
         ...fields,
         title,
-        opened_on: values.get("opened_on"),
+        opened_on: values.get("opened_on") || request?.opened_on || null,
         criticality: values.get("criticality"),
-        status: values.get("status"),
+        status,
       });
     } catch {
       setError("Não foi possível salvar o chamado. Tente novamente.");
@@ -61,7 +61,9 @@ export default function MaintenanceForm({ request, onDismiss, onSave }) {
       <select
         id={name}
         name={name}
-        defaultValue={request?.[name] ?? defaultValue}
+        {...(name === "status"
+          ? { value: status, onChange: (event) => setStatus(event.target.value) }
+          : { defaultValue: request?.[name] ?? defaultValue })}
         className="min-h-11 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-primary"
       >
         {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -92,12 +94,16 @@ export default function MaintenanceForm({ request, onDismiss, onSave }) {
         <div className="grid gap-3 sm:grid-cols-2">
           {input("requester", "Solicitante", { maxLength: 160 })}
           {input("service_area", "Área de atendimento", { maxLength: 160 })}
-          {input("opened_on", "Data de abertura", { type: "date", required: true, defaultValue: request?.opened_on ?? todayISO() })}
+          {select("status", "Status", MAINTENANCE_STATUSES, "pendente")}
+          {input("opened_on", "Data de abertura", {
+            type: "date",
+            required: status === "em_tratativa" || status === "finalizado",
+            disabled: status === "pendente" || status === "enviado",
+          })}
           {select("criticality", "Criticidade", MAINTENANCE_CRITICALITIES, "media")}
         </div>
         {input("maintenance_note_number", "Nº da nota de manutenção", { maxLength: 100 })}
         {textarea("response", "Retorno")}
-        {select("status", "Status", MAINTENANCE_STATUSES, "pendente")}
         {textarea("resolution", "Tratativa final")}
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       </form>

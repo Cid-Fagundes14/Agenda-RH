@@ -4,6 +4,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Download, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { listTrainingDepartments, listTrainingRequests, listTrainingTitles, saveTrainingRequest, saveTrainingConvocations } from "@/api/agenda";
+import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, saveTrainingSession } from "@/api/trainingSessions";
+import TrainingEnrollmentForm from "@/components/training/TrainingEnrollmentForm";
+import TrainingSessionForm, { SESSION_CRITICALITIES } from "@/components/training/TrainingSessionForm";
 import TrainingConvocationsDialog from "@/components/training/TrainingConvocationsDialog";
 import TrainingRequestForm from "@/components/training/TrainingRequestForm";
 import TrainingSummary from "@/components/training/TrainingSummary";
@@ -33,10 +36,17 @@ function RequestFilter({ label, value, onChange, options }) {
   );
 }
 
+const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const money = (amount) => amount == null ? "—" : currency.format(amount);
+
 function TrainingRequestsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const queryKey = ["training-requests", user?.id];
+  const [scope, setScope] = useState("");
+  const [criticality, setCriticality] = useState("");
+  const [sessionForm, setSessionForm] = useState(null);
+  const [enrollment, setEnrollment] = useState(null);
   const [search, setSearch] = useState("");
   const [training, setTraining] = useState("");
   const [department, setDepartment] = useState("");
@@ -53,17 +63,47 @@ function TrainingRequestsPage() {
     queryKey,
     enabled: !!user,
     queryFn: async () => {
-      const [requests, titles, departments] = await Promise.all([
+      const [requests, titles, departments, sessions, employees, costs] = await Promise.all([
         listTrainingRequests(), listTrainingTitles(), listTrainingDepartments(),
+        listTrainingSessions(), listTrainingEmployees(), listTrainingSessionCosts(),
       ]);
       const byTitle = (a, b) => a.title.localeCompare(b.title, "pt-BR");
-      return { requests, titles: titles.sort(byTitle), departments: departments.sort(byTitle) };
+      return { requests, titles: titles.sort(byTitle), departments: departments.sort(byTitle), sessions, employees, costs };
     },
   });
-  const { requests = [], titles = [], departments = [] } = query.data ?? {};
+  const { requests = [], titles = [], departments = [], sessions = [], employees = [], costs = [] } = query.data ?? {};
+  const selectedSession = sessions.find(({ id }) => id === scope);
+  const needsReview = requests.filter((request) => !request.session_id);
+  const scopedRequests = scope === "review" ? needsReview
+    : selectedSession ? requests.filter((request) => request.session_id === selectedSession.id) : requests;
+  const costsBySession = new Map(costs.map((cost) => [cost.session_id, cost]));
+  const orderedSessions = sessions.filter((session) => !criticality || session.criticality === criticality)
+    .sort((a, b) => (a.planned_on ?? "9999-12-31").localeCompare(b.planned_on ?? "9999-12-31")
+      || a.training_title.localeCompare(b.training_title, "pt-BR")
+      || b.created_at.localeCompare(a.created_at));
+
+  function openScope(value) {
+    setScope(value);
+    setSearch("");
+    setTraining("");
+    setDepartment("");
+    setStatus("");
+    setUrgency("");
+    setAttempt("");
+    setAttendance("");
+    setOnlyRecall(false);
+  }
+
+  async function saveSession(id, fields) {
+    const saved = await saveTrainingSession(id, fields);
+    await queryClient.invalidateQueries({ queryKey });
+    setSessionForm(null);
+    openScope(saved.id);
+    toast.success(id ? "Turma atualizada." : "Turma cadastrada.");
+  }
   const term = trainingSearchKey(search);
   const summaries = new Map(requests.map((request) => [request.id, summarizeConvocations(request)]));
-  const visible = requests.filter((request) => (
+  const visible = scopedRequests.filter((request) => (
     (!training || request.training_title === training) &&
     (!department || request.department === department) &&
     (!status || request.status === status) &&
@@ -122,19 +162,80 @@ function TrainingRequestsPage() {
   return (
     <div>
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-bold tracking-tight sm:text-[2.25rem] sm:leading-tight">
-          Solicitações de Treinamento
-        </h1>
-        <button
-          type="button"
-          disabled={!query.data}
-          onClick={() => setForm({})}
-          className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
-        >
-          <Plus className="h-4 w-4" />
-          Nova solicitação
+        <h1 className="font-display text-2xl font-bold tracking-tight sm:text-[2.25rem]">Treinamentos</h1>
+        <button type="button" disabled={!query.data} onClick={() => setSessionForm({})}
+          className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60">
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Nova turma
         </button>
       </header>
+
+      {query.data && (
+        <nav aria-label="Visões de treinamentos" className="mb-4 flex flex-wrap gap-2">
+          {[
+            { value: "", label: "Turmas", active: !scope || !!selectedSession },
+            { value: "review", label: `Turma a confirmar (${needsReview.length})`, active: scope === "review" },
+            { value: "all", label: "Todas as inscrições", active: scope === "all" },
+          ].map(({ value, label, active }) => (
+            <button key={value} type="button" aria-pressed={active} onClick={() => openScope(value)}
+              className="min-h-11 rounded-md border px-3 text-sm font-medium aria-pressed:bg-secondary">
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
+      {query.data && !scope && (
+        <div className="space-y-3">
+          <RequestFilter label="Todas as criticidades" value={criticality} onChange={setCriticality} options={SESSION_CRITICALITIES} />
+          {orderedSessions.length ? (
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {orderedSessions.map((session) => {
+                const cost = costsBySession.get(session.id);
+                return (
+                  <li key={session.id} className="card-surface p-4">
+                    <button type="button" onClick={() => openScope(session.id)} className="block min-h-11 w-full text-left">
+                      <span className="block break-words font-semibold">{session.training_title}</span>
+                      <span className="block break-words text-sm text-muted-foreground">
+                        {[session.planned_on ? formatBR(session.planned_on) : "Sem data prevista", session.provider].filter(Boolean).join(" · ")}
+                      </span>
+                      <span className="text-sm">
+                        {SESSION_CRITICALITIES.find(({ value }) => value === session.criticality)?.label} · {cost?.participant_count ?? 0} inscritos
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <p className="card-surface p-4 text-sm">{sessions.length ? "Nenhuma turma nesta criticidade." : "Nenhuma turma cadastrada."}</p>}
+        </div>
+      )}
+      {selectedSession && (
+        <section className="card-surface mb-4 space-y-3 p-4" aria-label="Detalhes da turma">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="break-words text-lg font-semibold">{selectedSession.training_title}</h2>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setSessionForm({ session: selectedSession })}
+                className="min-h-11 rounded-md border px-3 text-sm font-medium">Editar turma</button>
+              <button type="button" onClick={() => setEnrollment({ session: selectedSession })}
+                className="min-h-11 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground">Inscrever colaborador</button>
+            </div>
+          </div>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ["Solicitante", selectedSession.requester],
+              ["Data da solicitação", formatBR(selectedSession.requested_on)],
+              ["Data prevista", formatBR(selectedSession.planned_on)],
+              ["Fornecedor", selectedSession.provider],
+              ["Criticidade", SESSION_CRITICALITIES.find(({ value }) => value === selectedSession.criticality)?.label],
+              ["Inscritos", costsBySession.get(selectedSession.id)?.participant_count ?? 0],
+              ["Custo total", money(selectedSession.total_cost)],
+              ["Custo por colaborador", money(costsBySession.get(selectedSession.id)?.cost_per_employee)],
+            ].map(([label, value]) => (
+              <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value || value === 0 ? value : "—"}</dd></div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       {query.isPending ? <p role="status" className="text-sm text-muted-foreground">Carregando solicitações...</p> : null}
       {query.isError ? (
@@ -143,7 +244,7 @@ function TrainingRequestsPage() {
           <button type="button" onClick={() => query.refetch()} className="mt-2 min-h-11 rounded-md border px-3 font-medium">Tentar novamente</button>
         </div>
       ) : null}
-      {query.data ? (
+      {query.data && scope ? (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_270px]">
           <div className="min-w-0 space-y-3">
             <div className="card-surface agenda-panel space-y-3 p-3">
@@ -208,7 +309,7 @@ function TrainingRequestsPage() {
 
             {visible.length === 0 ? (
               <p className="card-surface p-4 text-sm text-muted-foreground">
-                {requests.length ? "Nenhuma solicitação corresponde aos filtros." : "Nenhuma solicitação cadastrada."}
+                {scopedRequests.length ? "Nenhuma solicitação corresponde aos filtros." : "Nenhuma inscrição nesta lista."}
               </p>
             ) : (
               <ul className="space-y-2">
@@ -235,6 +336,12 @@ function TrainingRequestsPage() {
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        {!request.session_id && (
+                          <button type="button" onClick={() => setEnrollment({ request })}
+                            className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary">
+                            Vincular à turma
+                          </button>
+                        )}
                         <button type="button"
                           aria-label={`Convocações de ${request.employee_name}: ${request.training_title}`}
                           onClick={() => setConvocationsFor(request)}
@@ -256,10 +363,22 @@ function TrainingRequestsPage() {
               </ul>
             )}
           </div>
-          <TrainingSummary requests={requests} />
+          <TrainingSummary requests={scopedRequests} />
         </div>
       ) : null}
 
+      {sessionForm && (
+        <TrainingSessionForm session={sessionForm.session} titles={titles} onSave={saveSession} onDismiss={() => setSessionForm(null)} />
+      )}
+      {enrollment && (
+        <TrainingEnrollmentForm {...enrollment} sessions={sessions} employees={employees} requests={requests}
+          onDismiss={() => setEnrollment(null)}
+          onSaved={async () => {
+            setEnrollment(null);
+            toast.success("Inscrição salva.");
+            await queryClient.invalidateQueries({ queryKey });
+          }} />
+      )}
       {convocationsFor ? (
         <TrainingConvocationsDialog request={convocationsFor} onDismiss={() => setConvocationsFor(null)} onSave={saveConvocations} />
       ) : null}
