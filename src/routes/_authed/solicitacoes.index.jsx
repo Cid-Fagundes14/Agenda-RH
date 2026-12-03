@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/AuthContext";
-import { ATTENDANCE_OPTIONS, CONVOCATION_OPTIONS, summarizeConvocations } from "@/lib/trainingConvocations";
+import { ATTENDANCE_OPTIONS, canTransferTrainingEnrollment, CONVOCATION_OPTIONS, summarizeConvocations } from "@/lib/trainingConvocations";
 import { formatBR } from "@/lib/dates";
 import { exportTrainingExcel, exportTrainingPdf } from "@/lib/trainingExport";
 import { compareTrainingUrgency, trainingSearchKey, TRAINING_STATUSES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
@@ -69,6 +69,7 @@ function TrainingRequestsPage() {
   const [urgency, setUrgency] = useState("");
   const [form, setForm] = useState(null);
   const [convocationsFor, setConvocationsFor] = useState(null);
+  const [openTransfer, setOpenTransfer] = useState(false);
   const [attempt, setAttempt] = useState("");
   const [attendance, setAttendance] = useState("");
   const [onlyRecall, setOnlyRecall] = useState(false);
@@ -174,6 +175,11 @@ function TrainingRequestsPage() {
     await queryClient.invalidateQueries({ queryKey });
   };
 
+  function openConvocations(request, transfer = false) {
+    setOpenTransfer(transfer);
+    setConvocationsFor(request);
+  }
+
   const saveConvocations = async (id, previous, attempts) => {
     const saved = await saveTrainingConvocations(id, previous, attempts);
     if (saved) {
@@ -181,7 +187,7 @@ function TrainingRequestsPage() {
         ...current,
         requests: current.requests.map((request) => request.id === id ? saved : request),
       }));
-      setConvocationsFor(saved);
+      setConvocationsFor(canTransferTrainingEnrollment(saved) ? null : saved);
       toast.success("Convocações salvas.");
     } else {
       setConvocationsFor(null);
@@ -374,13 +380,21 @@ function TrainingRequestsPage() {
                           ) : null}
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button"
-                          aria-label={`Convocações de ${request.employee_name}: ${request.training_title}`}
-                          onClick={() => setConvocationsFor(request)}
-                          className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary">
-                          Convocações
-                        </button>
+                      <div className="flex flex-wrap items-start gap-2">
+                        <div className="flex flex-col items-start gap-2">
+                          <button type="button"
+                            aria-label={`Convocações de ${request.employee_name}: ${request.training_title}`}
+                            onClick={() => openConvocations(request)}
+                            className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary">
+                            Convocações
+                          </button>
+                          {canTransferTrainingEnrollment(request) && (
+                            <button type="button" onClick={() => openConvocations(request, true)}
+                              className="min-h-11 rounded-md bg-destructive px-3 text-sm font-semibold text-destructive-foreground hover:brightness-90">
+                              Transferir para outra turma
+                            </button>
+                          )}
+                        </div>
                         {!request.transferred_to_request_id && (<>
                           <button
                             type="button"
@@ -421,7 +435,7 @@ function TrainingRequestsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setConvocationsFor(request)} className="min-h-11 rounded-md border px-3">Convocações</button>
+                  <button type="button" onClick={() => openConvocations(request)} className="min-h-11 rounded-md border px-3">Convocações</button>
                   <button type="button" onClick={() => setForm(request)} className="min-h-11 rounded-md border px-3">Editar</button>
                   <button type="button" onClick={() => setEnrollment({ session: selectedSession, request })}
                     className="min-h-11 rounded-md border px-3">Vincular a esta turma</button>
@@ -464,6 +478,7 @@ function TrainingRequestsPage() {
       {convocationsFor ? (
         <TrainingConvocationsDialog
           request={convocationsFor}
+          openTransfer={openTransfer}
           destinations={orderedSessionsForTransfer(sessions, convocationsFor)}
           onDismiss={() => setConvocationsFor(null)}
           onSave={saveConvocations}

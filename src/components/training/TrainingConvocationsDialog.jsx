@@ -6,23 +6,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatBR } from "@/lib/dates";
-import { ATTENDANCE_OPTIONS } from "@/lib/trainingConvocations";
+import { ATTENDANCE_OPTIONS, canTransferTrainingEnrollment } from "@/lib/trainingConvocations";
 
 const FORM_ID = "training-convocations-form";
 const newAttempt = () => ({ invited_on: "", training_on: "", attendance: "waiting", note: "" });
 
-export default function TrainingConvocationsDialog({ request, destinations, onDismiss, onSave, onTransfer }) {
+export default function TrainingConvocationsDialog({ request, destinations, openTransfer = false, onDismiss, onSave, onTransfer }) {
   const saved = request.convocations ?? [];
   const [attempts, setAttempts] = useState(() => saved.length ? saved : [newAttempt()]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [targetId, setTargetId] = useState("");
-  const [choosingDestination, setChoosingDestination] = useState(false);
+  const [choosingDestination, setChoosingDestination] = useState(openTransfer);
   const transferred = !!request.transferred_to_request_id;
   const certificates = useAttachments("certificate", request.id, transferred);
   const unchanged = JSON.stringify(attempts) === JSON.stringify(saved);
-  const canTransfer = !transferred && !!request.session_id && !!request.employee_id
-    && request.status !== "finalizado" && saved.at(-1)?.attendance === "absent" && unchanged;
+  const canTransfer = canTransferTrainingEnrollment(request) && unchanged;
 
   function update(index, values) {
     setAttempts((current) => current.map((attempt, position) =>
@@ -76,9 +75,9 @@ export default function TrainingConvocationsDialog({ request, destinations, onDi
 
   return (
     <ResponsiveDialog open onOpenChange={(open) => { if (!open && !saving) onDismiss(); }}
-      title="Convocações" description={`${request.employee_name} · ${request.training_title}`} footer={footer}>
+      title={choosingDestination ? "Transferir para outra turma" : "Convocações"} description={`${request.employee_name} · ${request.training_title}`} footer={footer}>
       {transferred && <p className="mb-3 text-sm font-medium">Inscrição transferida. Convocações da turma original.</p>}
-      <form id={FORM_ID} onSubmit={submit} className="space-y-4">
+      <form id={FORM_ID} onSubmit={submit} hidden={choosingDestination} className="space-y-4">
         {attempts.map((attempt, index) => {
           const field = `convocation-${index + 1}`;
           return (
@@ -137,7 +136,7 @@ export default function TrainingConvocationsDialog({ request, destinations, onDi
       )}
       {canTransfer && !choosingDestination && (
         <button type="button" disabled={saving} onClick={() => { setError(""); setChoosingDestination(true); }}
-          className="mt-3 min-h-11 rounded-md border px-3 text-sm font-medium">
+          className="mt-3 min-h-11 rounded-md bg-destructive px-3 text-sm font-semibold text-destructive-foreground hover:brightness-90">
           Transferir para outra turma
         </button>
       )}
@@ -156,7 +155,7 @@ export default function TrainingConvocationsDialog({ request, destinations, onDi
                   </option>
                 ))}
               </select>
-              <button type="submit" disabled={saving || !targetId} className="min-h-11 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-60">
+              <button type="submit" disabled={saving || !targetId} className="min-h-11 rounded-md bg-destructive px-3 text-sm font-medium text-destructive-foreground hover:brightness-90 disabled:opacity-60">
                 {saving ? "Transferindo…" : "Confirmar transferência"}
               </button>
             </>

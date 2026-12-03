@@ -27,3 +27,8 @@ export function summarizeConvocations(request) {
       : latest ? `${attempts.length}ª convocação · ${attendance}` : "Não convocado",
   };
 }
+
+export function canTransferTrainingEnrollment(request) {
+  return Boolean(request.session_id && request.employee_id && !request.transferred_to_request_id
+    && request.status !== "finalizado" && request.convocations?.at(-1)?.attendance === "absent");
+}
