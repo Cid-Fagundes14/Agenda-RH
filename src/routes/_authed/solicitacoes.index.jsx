@@ -4,11 +4,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Download, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { listTrainingDepartments, listTrainingRequests, listTrainingTitles, saveTrainingRequest, saveTrainingConvocations } from "@/api/agenda";
-import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession, transferTrainingEnrollment } from "@/api/trainingSessions";
+import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession, transferTrainingEnrollment, updateTrainingSessionPosting } from "@/api/trainingSessions";
 import TrainingEnrollmentForm from "@/components/training/TrainingEnrollmentForm";
 import TrainingSessionForm, { SESSION_CRITICALITIES } from "@/components/training/TrainingSessionForm";
 import TrainingConvocationsDialog from "@/components/training/TrainingConvocationsDialog";
 import TrainingRequestForm from "@/components/training/TrainingRequestForm";
+import TrainingSessionPosting from "@/components/training/TrainingSessionPosting";
 import TrainingSummary from "@/components/training/TrainingSummary";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -123,6 +124,16 @@ function TrainingRequestsPage() {
     } finally {
       setRemoving(false);
     }
+  }
+
+  async function savePosting(sessionId, field, value) {
+    const updated = await updateTrainingSessionPosting(sessionId, field, value);
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, (current) => current && ({
+      ...current,
+      sessions: current.sessions.map((session) => session.id === sessionId ? { ...session, ...updated } : session),
+    }));
+    await queryClient.invalidateQueries({ queryKey });
   }
 
   async function saveSession(id, fields) {
@@ -280,6 +291,11 @@ function TrainingRequestsPage() {
             ))}
           </dl>
         </section>
+      )}
+
+      {selectedSession && (
+        <TrainingSessionPosting key={selectedSession.id} session={selectedSession}
+          onUpdate={(field, value) => savePosting(selectedSession.id, field, value)} />
       )}
 
       {query.isPending ? <p role="status" className="text-sm text-muted-foreground">Carregando solicitações...</p> : null}
