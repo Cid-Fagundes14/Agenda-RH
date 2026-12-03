@@ -207,8 +207,11 @@ function TrainingRequestsPage() {
                   <li key={session.id} className="card-surface p-4">
                     <button type="button" onClick={() => openScope(session.id)} className="block min-h-11 w-full text-left">
                       <span className="block break-words font-semibold">{session.training_title}</span>
+                      {session.requested_on && (
+                        <span className="block text-sm text-muted-foreground">Solicitação em {formatBR(session.requested_on)}</span>
+                      )}
                       <span className="block break-words text-sm text-muted-foreground">
-                        {[session.planned_on ? formatBR(session.planned_on) : "Sem data prevista", session.provider].filter(Boolean).join(" · ")}
+                        {[session.planned_on ? `Agendamento em ${formatBR(session.planned_on)}` : "Sem agendamento", session.provider].filter(Boolean).join(" · ")}
                       </span>
                       <span className="text-sm">
                         {SESSION_CRITICALITIES.find(({ value }) => value === session.criticality)?.label} · {cost?.participant_count ?? 0} inscritos
@@ -236,7 +239,7 @@ function TrainingRequestsPage() {
             {[
               ["Solicitante", selectedSession.requester],
               ["Data da solicitação", formatBR(selectedSession.requested_on)],
-              ["Data prevista", formatBR(selectedSession.planned_on)],
+              ["Data do Agendamento", formatBR(selectedSession.planned_on)],
               ["Fornecedor", selectedSession.provider],
               ["Criticidade", SESSION_CRITICALITIES.find(({ value }) => value === selectedSession.criticality)?.label],
               ["Inscritos", costsBySession.get(selectedSession.id)?.participant_count ?? 0],
