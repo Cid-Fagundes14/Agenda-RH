@@ -81,7 +81,7 @@ export function transferTrainingEnrollment(requestId, targetSessionId) {
   }));
 }
 
-export function updateTrainingSessionPosting(sessionId, field, value) {
+export function updateTrainingSessionRecord(sessionId, field, value) {
   return resultOf(getSupabase().from("training_sessions")
     .update({ [field]: value })
     .eq("id", sessionId)

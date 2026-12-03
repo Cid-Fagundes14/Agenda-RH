@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Download, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { listTrainingDepartments, listTrainingRequests, listTrainingTitles, saveTrainingRequest, saveTrainingConvocations } from "@/api/agenda";
-import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession, transferTrainingEnrollment, updateTrainingSessionPosting } from "@/api/trainingSessions";
+import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession, transferTrainingEnrollment, updateTrainingSessionRecord } from "@/api/trainingSessions";
 import TrainingEnrollmentForm from "@/components/training/TrainingEnrollmentForm";
 import TrainingSessionForm, { SESSION_CRITICALITIES } from "@/components/training/TrainingSessionForm";
 import TrainingConvocationsDialog from "@/components/training/TrainingConvocationsDialog";
@@ -126,8 +126,8 @@ function TrainingRequestsPage() {
     }
   }
 
-  async function savePosting(sessionId, field, value) {
-    const updated = await updateTrainingSessionPosting(sessionId, field, value);
+  async function saveSessionRecord(sessionId, field, value) {
+    const updated = await updateTrainingSessionRecord(sessionId, field, value);
     await queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData(queryKey, (current) => current && ({
       ...current,
@@ -295,7 +295,7 @@ function TrainingRequestsPage() {
 
       {selectedSession && (
         <TrainingSessionPosting key={selectedSession.id} session={selectedSession}
-          onUpdate={(field, value) => savePosting(selectedSession.id, field, value)} />
+          onUpdate={(field, value) => saveSessionRecord(selectedSession.id, field, value)} />
       )}
 
       {query.isPending ? <p role="status" className="text-sm text-muted-foreground">Carregando solicitações...</p> : null}
