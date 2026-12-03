@@ -4,12 +4,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Download, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { listTrainingDepartments, listTrainingRequests, listTrainingTitles, saveTrainingRequest, saveTrainingConvocations } from "@/api/agenda";
-import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, saveTrainingSession } from "@/api/trainingSessions";
+import { listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession } from "@/api/trainingSessions";
 import TrainingEnrollmentForm from "@/components/training/TrainingEnrollmentForm";
 import TrainingSessionForm, { SESSION_CRITICALITIES } from "@/components/training/TrainingSessionForm";
 import TrainingConvocationsDialog from "@/components/training/TrainingConvocationsDialog";
 import TrainingRequestForm from "@/components/training/TrainingRequestForm";
 import TrainingSummary from "@/components/training/TrainingSummary";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/AuthContext";
 import { ATTENDANCE_OPTIONS, CONVOCATION_OPTIONS, summarizeConvocations } from "@/lib/trainingConvocations";
@@ -47,6 +51,8 @@ function TrainingRequestsPage() {
   const [criticality, setCriticality] = useState("");
   const [sessionForm, setSessionForm] = useState(null);
   const [enrollment, setEnrollment] = useState(null);
+  const [removal, setRemoval] = useState(null);
+  const [removing, setRemoving] = useState(false);
   const [search, setSearch] = useState("");
   const [training, setTraining] = useState("");
   const [department, setDepartment] = useState("");
@@ -73,9 +79,9 @@ function TrainingRequestsPage() {
   });
   const { requests = [], titles = [], departments = [], sessions = [], employees = [], costs = [] } = query.data ?? {};
   const selectedSession = sessions.find(({ id }) => id === scope);
-  const needsReview = requests.filter((request) => !request.session_id);
-  const scopedRequests = scope === "review" ? needsReview
-    : selectedSession ? requests.filter((request) => request.session_id === selectedSession.id) : requests;
+  const scopedRequests = selectedSession ? requests.filter((request) => request.session_id === selectedSession.id) : [];
+  const unassigned = selectedSession ? requests.filter((request) =>
+    !request.session_id && request.training_title === selectedSession.training_title) : [];
   const costsBySession = new Map(costs.map((cost) => [cost.session_id, cost]));
   const orderedSessions = sessions.filter((session) => !criticality || session.criticality === criticality)
     .sort((a, b) => (a.planned_on ?? "9999-12-31").localeCompare(b.planned_on ?? "9999-12-31")
@@ -92,6 +98,21 @@ function TrainingRequestsPage() {
     setAttempt("");
     setAttendance("");
     setOnlyRecall(false);
+  }
+
+  async function removeEnrollment() {
+    if (removing) return;
+    setRemoving(true);
+    try {
+      await removeTrainingEnrollment(removal.id, removal.session_id);
+      setRemoval(null);
+      await queryClient.invalidateQueries({ queryKey });
+      toast.success("Colaborador removido da turma.");
+    } catch {
+      toast.error("Não foi possível remover o colaborador. Atualize a lista e tente novamente.");
+    } finally {
+      setRemoving(false);
+    }
   }
 
   async function saveSession(id, fields) {
@@ -170,19 +191,10 @@ function TrainingRequestsPage() {
         </button>
       </header>
 
-      {query.data && (
-        <nav aria-label="Visões de treinamentos" className="mb-4 flex flex-wrap gap-2">
-          {[
-            { value: "", label: "Turmas", active: !scope || !!selectedSession },
-            { value: "review", label: `Turma a confirmar (${needsReview.length})`, active: scope === "review" },
-            { value: "all", label: "Todas as inscrições", active: scope === "all" },
-          ].map(({ value, label, active }) => (
-            <button key={value} type="button" aria-pressed={active} onClick={() => openScope(value)}
-              className="min-h-11 rounded-md border px-3 text-sm font-medium aria-pressed:bg-secondary">
-              {label}
-            </button>
-          ))}
-        </nav>
+      {selectedSession && (
+        <button type="button" onClick={() => openScope("")} className="mb-4 min-h-11 rounded-md border px-3 text-sm font-medium">
+          Voltar para turmas
+        </button>
       )}
       {query.data && !scope && (
         <div className="space-y-3">
@@ -244,7 +256,7 @@ function TrainingRequestsPage() {
           <button type="button" onClick={() => query.refetch()} className="mt-2 min-h-11 rounded-md border px-3 font-medium">Tentar novamente</button>
         </div>
       ) : null}
-      {query.data && scope ? (
+      {query.data && selectedSession ? (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_270px]">
           <div className="min-w-0 space-y-3">
             <div className="card-surface agenda-panel space-y-3 p-3">
@@ -336,12 +348,6 @@ function TrainingRequestsPage() {
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        {!request.session_id && (
-                          <button type="button" onClick={() => setEnrollment({ request })}
-                            className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary">
-                            Vincular à turma
-                          </button>
-                        )}
                         <button type="button"
                           aria-label={`Convocações de ${request.employee_name}: ${request.training_title}`}
                           onClick={() => setConvocationsFor(request)}
@@ -356,6 +362,11 @@ function TrainingRequestsPage() {
                         >
                           Editar
                         </button>
+                        <button type="button" onClick={() => setRemoval(request)}
+                          aria-label={`Remover ${request.employee_name} da turma`}
+                          className="min-h-11 rounded-md border px-3 text-sm font-medium agenda-danger-text hover:bg-secondary">
+                          Remover da turma
+                        </button>
                       </div>
                     </li>
                   );
@@ -367,11 +378,53 @@ function TrainingRequestsPage() {
         </div>
       ) : null}
 
+      {selectedSession && unassigned.length > 0 && (
+        <details className="card-surface mt-4 p-4">
+          <summary className="cursor-pointer text-sm font-medium">Inscrições deste treinamento sem turma ({unassigned.length})</summary>
+          <ul className="mt-3 divide-y">
+            {unassigned.map((request) => (
+              <li key={request.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <div>
+                  <p className="font-medium">{request.employee_name}</p>
+                  <p className="text-muted-foreground">
+                    {[request.registration, formatBR(request.training_date || request.requested_date),
+                      TRAINING_STATUSES.find(({ value }) => value === request.status)?.label].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setConvocationsFor(request)} className="min-h-11 rounded-md border px-3">Convocações</button>
+                  <button type="button" onClick={() => setForm(request)} className="min-h-11 rounded-md border px-3">Editar</button>
+                  <button type="button" onClick={() => setEnrollment({ session: selectedSession, request })}
+                    className="min-h-11 rounded-md border px-3">Vincular a esta turma</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      <AlertDialog open={!!removal} onOpenChange={(open) => { if (!open && !removing) setRemoval(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover {removal?.employee_name} da turma?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O colaborador deixa de contar como inscrito nesta turma. O cadastro, as convocações e os certificados ficam no histórico.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction disabled={removing} onClick={(event) => { event.preventDefault(); removeEnrollment(); }}>
+              {removing ? "Removendo…" : "Confirmar remoção"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {sessionForm && (
         <TrainingSessionForm session={sessionForm.session} titles={titles} onSave={saveSession} onDismiss={() => setSessionForm(null)} />
       )}
       {enrollment && (
-        <TrainingEnrollmentForm {...enrollment} sessions={sessions} employees={employees} requests={requests}
+        <TrainingEnrollmentForm {...enrollment} employees={employees} requests={requests}
           onDismiss={() => setEnrollment(null)}
           onSaved={async () => {
             setEnrollment(null);

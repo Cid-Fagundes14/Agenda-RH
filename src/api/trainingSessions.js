@@ -63,3 +63,11 @@ export async function enrollTrainingEmployee(session, employee, request) {
     training_date: session.planned_on,
   });
 }
+
+export async function removeTrainingEnrollment(requestId, sessionId) {
+  const updated = await resultOf(getSupabase().from("training_requests")
+    .update({ session_id: null })
+    .eq("id", requestId).eq("session_id", sessionId)
+    .select("id").maybeSingle());
+  if (!updated) throw new Error("A inscrição mudou em outra tela. Atualize a lista e tente novamente.");
+}

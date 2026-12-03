@@ -3,7 +3,6 @@ import { createTrainingEmployee, enrollTrainingEmployee } from "@/api/trainingSe
 import ResponsiveDialog from "@/components/ui-shared/ResponsiveDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatBR } from "@/lib/dates";
 import { trainingSearchKey } from "@/lib/trainingRequests";
 
 const EMPLOYEE_FIELDS = [
@@ -14,15 +13,13 @@ const EMPLOYEE_FIELDS = [
   ["immediate_manager", "Gestor imediato", 160],
 ];
 
-export default function TrainingEnrollmentForm({ session, request, sessions, employees, requests, onDismiss, onSaved }) {
-  const [sessionId, setSessionId] = useState(session?.id ?? "");
+export default function TrainingEnrollmentForm({ session, request, employees, requests, onDismiss, onSaved }) {
   const [employeeId, setEmployeeId] = useState(request?.employee_id ?? "");
   const [createdEmployee, setCreatedEmployee] = useState(null);
   const [search, setSearch] = useState(request?.registration || request?.employee_name || "");
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const selectedSession = session ?? sessions.find(({ id }) => id === sessionId);
   const selectedEmployee = createdEmployee ?? employees.find(({ id }) => id === employeeId);
   const matching = employees.filter((employee) => [employee.employee_name, employee.registration]
     .some((value) => trainingSearchKey(value).includes(trainingSearchKey(search))));
@@ -30,8 +27,8 @@ export default function TrainingEnrollmentForm({ session, request, sessions, emp
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
-    if (!selectedSession || (!selectedEmployee && !creating)) {
-      setError("Selecione uma turma e um colaborador.");
+    if (!selectedEmployee && !creating) {
+      setError("Selecione um colaborador.");
       return;
     }
     const fields = new FormData(event.currentTarget);
@@ -49,11 +46,11 @@ export default function TrainingEnrollmentForm({ session, request, sessions, emp
         setCreatedEmployee(employee);
         setCreating(false);
       }
-      if (requests.some((row) => row.session_id === selectedSession.id && row.employee_id === employee.id)) {
+      if (requests.some((row) => row.session_id === session.id && row.employee_id === employee.id)) {
         setError("Este colaborador já está inscrito nesta turma.");
         return;
       }
-      await enrollTrainingEmployee(selectedSession, employee, request);
+      await enrollTrainingEmployee(session, employee, request);
       await onSaved();
     } catch (failure) {
       setError(failure?.code === "23505"
@@ -72,23 +69,6 @@ export default function TrainingEnrollmentForm({ session, request, sessions, emp
         {saving ? "Salvando…" : request ? "Vincular inscrição" : "Inscrever"}
       </button>}>
       <form id="training-enrollment-form" onSubmit={submit} className="space-y-4">
-        {!session && (
-          <div className="space-y-1">
-            <Label htmlFor="enrollment-session">Turma de {request.training_title}</Label>
-            <select id="enrollment-session" required value={sessionId} onChange={(event) => setSessionId(event.target.value)}
-              className="h-10 w-full rounded-md border bg-background px-2" disabled={saving}>
-              <option value="">Selecione a turma</option>
-              {sessions.filter((item) => item.training_title === request.training_title).map((item) => (
-                <option key={item.id} value={item.id}>
-                  {formatBR(item.planned_on) || "Sem data"}{item.provider ? ` · ${item.provider}` : ""}
-                </option>
-              ))}
-            </select>
-            {!sessions.some((item) => item.training_title === request.training_title) && (
-              <p className="text-sm text-muted-foreground">Crie uma turma deste treinamento primeiro.</p>
-            )}
-          </div>
-        )}
         {request?.employee_id || createdEmployee ? (
           <p className="text-sm">Colaborador: {selectedEmployee?.employee_name ?? request?.employee_name}</p>
         ) : creating ? (
