@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/AuthContext";
 import { ATTENDANCE_OPTIONS, canTransferTrainingEnrollment, CONVOCATION_OPTIONS, summarizeConvocations } from "@/lib/trainingConvocations";
 import { formatBR } from "@/lib/dates";
-import { exportTrainingExcel, exportTrainingPdf, exportTrainingSessionsExcel, exportTrainingSessionsPdf } from "@/lib/trainingExport";
+import { exportTrainingSessionsExcel, exportTrainingSessionsPdf } from "@/lib/trainingExport";
 import { compareTrainingUrgency, trainingSearchKey, TRAINING_MODALITIES, TRAINING_STATUSES, TRAINING_TYPES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
 
 export const Route = createFileRoute("/_authed/solicitacoes/")({
@@ -241,11 +241,15 @@ function TrainingRequestsPage() {
         attendance && `Comparecimento: ${ATTENDANCE_OPTIONS.find(({ value }) => value === attendance)?.label}`,
         onlyRecall && "A reconvocar",
       ].filter(Boolean);
-      const rows = visible.map((request) => ({
-        ...request, training_date: selectedSession?.planned_on || request.training_date,
-      }));
-      if (format === "pdf") await exportTrainingPdf(rows, filters);
-      else await exportTrainingExcel(rows, filters);
+      const group = {
+        session: selectedSession,
+        stage: SESSION_STAGES.find(({ value }) => value === sessionStage(selectedSession)).label,
+        requests: visible,
+        totalsRequests: scopedRequests,
+        costs: selectedCosts,
+      };
+      if (format === "pdf") await exportTrainingSessionsPdf([group], { filters });
+      else await exportTrainingSessionsExcel([group], { filters });
     } catch {
       toast.error("Não foi possível exportar as solicitações. Tente novamente.");
     } finally {
