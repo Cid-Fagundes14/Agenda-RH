@@ -19,13 +19,14 @@ export async function saveReportWorkbook({ fileName, sheet, headers, widths, row
 export async function saveFilteredReportSheets(fileName, sheets) {
   const [{ default: writeExcelFile }, filter] = await Promise.all([
     import("write-excel-file/browser"),
-    createAutoFilter(sheets.map(({ columns, data, stickyRowsCount }) => ({
+    createAutoFilter(sheets.map(({ columns, data, stickyRowsCount, filterHeaderIndex = stickyRowsCount - 1 }) => ({
       columns: columns.length,
-      rows: data.length - stickyRowsCount,
-      headerIndex: stickyRowsCount - 1,
+      rows: data.length - filterHeaderIndex - 1,
+      headerIndex: filterHeaderIndex,
     }))),
   ]);
-  await writeExcelFile(sheets, { fontFamily: "Arial", fontSize: 10, features: [filter] }).toFile(fileName);
+  const worksheets = sheets.map(({ filterHeaderIndex: _filterHeaderIndex, ...sheet }) => sheet);
+  await writeExcelFile(worksheets, { fontFamily: "Arial", fontSize: 10, features: [filter] }).toFile(fileName);
 }
 
 async function createAutoFilter(ranges) {

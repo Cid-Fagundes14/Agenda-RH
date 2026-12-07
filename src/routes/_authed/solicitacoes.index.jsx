@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/AuthContext";
 import { ATTENDANCE_OPTIONS, canTransferTrainingEnrollment, CONVOCATION_OPTIONS, summarizeConvocations } from "@/lib/trainingConvocations";
 import { formatBR } from "@/lib/dates";
-import { exportTrainingExcel, exportTrainingPdf } from "@/lib/trainingExport";
+import { exportTrainingExcel, exportTrainingPdf, exportTrainingSessionsExcel, exportTrainingSessionsPdf } from "@/lib/trainingExport";
 import { compareTrainingUrgency, trainingSearchKey, TRAINING_MODALITIES, TRAINING_STATUSES, TRAINING_TYPES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
 
 export const Route = createFileRoute("/_authed/solicitacoes/")({
@@ -110,14 +110,15 @@ function TrainingRequestsPage() {
   const costsBySession = new Map(costs.map((cost) => [cost.session_id, cost]));
   const selectedCosts = selectedSession && costsBySession.get(selectedSession.id);
   const readyToClose = selectedSession?.posted_in_system === true && selectedSession?.posted_in_official_sheet === true;
-  const orderedSessions = sessions.filter((session) => !criticality || session.criticality === criticality)
+  const orderedSessions = [...sessions]
     .sort((a, b) => (a.planned_on ?? "9999-12-31").localeCompare(b.planned_on ?? "9999-12-31")
       || (a.start_time ?? "24:00").localeCompare(b.start_time ?? "24:00")
       || a.training_title.localeCompare(b.training_title, "pt-BR")
       || b.created_at.localeCompare(a.created_at));
 
   const sessionColumns = SESSION_STAGES.map((stage) => ({
-    ...stage, sessions: orderedSessions.filter((session) => sessionStage(session) === stage.value),
+    ...stage, sessions: orderedSessions.filter((session) => sessionStage(session) === stage.value
+      && (!criticality || session.criticality === criticality)),
   }));
   const mobileStage = sessionStageTab ?? sessionColumns.find((column) => column.sessions.length)?.value ?? "requested";
 
@@ -132,6 +133,32 @@ function TrainingRequestsPage() {
     setAttempt("");
     setAttendance("");
     setOnlyRecall(false);
+  }
+
+  async function exportAllSessions(format) {
+    if (!orderedSessions.length || exporting) return;
+    setExporting(format);
+    try {
+      const bySession = new Map();
+      for (const request of requests) {
+        if (!request.session_id) continue;
+        if (!bySession.has(request.session_id)) bySession.set(request.session_id, []);
+        bySession.get(request.session_id).push(request);
+      }
+      const groups = ["scheduled", "requested", "closed"].flatMap((stage) =>
+        orderedSessions.filter((session) => sessionStage(session) === stage).map((session) => ({
+          session,
+          stage: SESSION_STAGES.find(({ value }) => value === stage).label,
+          requests: (bySession.get(session.id) ?? []).sort((a, b) => a.employee_name.localeCompare(b.employee_name, "pt-BR")),
+          costs: costsBySession.get(session.id),
+        })));
+      if (format === "pdf") await exportTrainingSessionsPdf(groups);
+      else await exportTrainingSessionsExcel(groups);
+    } catch {
+      toast.error("Não foi possível exportar os treinamentos. Tente novamente.");
+    } finally {
+      setExporting("");
+    }
   }
 
   async function closeSession() {
@@ -280,7 +307,19 @@ function TrainingRequestsPage() {
       )}
       {query.data && !scope && (
         <div className="space-y-3">
-          <RequestFilter label="Todas as criticidades" value={criticality} onChange={setCriticality} options={SESSION_CRITICALITIES} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <RequestFilter label="Todas as criticidades" value={criticality} onChange={setCriticality} options={SESSION_CRITICALITIES} />
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Exportar todas as turmas">
+              {[["pdf", "Exportar PDF"], ["xlsx", "Exportar Excel"]].map(([format, label]) => (
+                <button key={format} type="button" disabled={!sessions.length || !!exporting}
+                  onClick={() => exportAllSessions(format)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-50">
+                  <Download className="size-4" aria-hidden="true" />
+                  {exporting === format ? "Exportando…" : label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="grid grid-cols-3 gap-1 rounded-md border p-1 agenda-panel lg:hidden" aria-label="Etapas dos treinamentos">
             {sessionColumns.map((column) => (
               <button key={column.value} type="button" onClick={() => setSessionStageTab(column.value)}
