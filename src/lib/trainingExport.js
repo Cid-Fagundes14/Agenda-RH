@@ -21,7 +21,6 @@ const ATTENDANCE_COLORS = {
 const labelFor = (options, value) => options.find((item) => item.value === value)?.label || "";
 const attemptLabel = (count) => labelFor(CONVOCATION_OPTIONS, String(count));
 const certificateLabel = (value) => value == null ? "Não informado" : value ? "Sim" : "Não";
-const reportName = (extension) => `solicitacoes-treinamento-${todayISO()}.${extension}`;
 
 function reportDescription(requests, filters) {
   const count = requests.length;
@@ -62,8 +61,8 @@ function reportSheet(sheet, title, description, headers, widths, rows, overview 
     filterHeaderIndex: 3 + overview.length,
     columns: widths.map((width) => ({ width })),
     data: [
-      [{ value: title, fontSize: 16, fontWeight: "bold", textColor: NAVY, height: 31 }],
-      [{ value: description, textColor: MUTED, height: 22 }],
+      [{ value: title, span: headers.length, fontSize: 16, fontWeight: "bold", textColor: "#FFFFFF", backgroundColor: NAVY, height: 32 }],
+      [{ value: description, span: headers.length, textColor: MUTED, backgroundColor: STRIPE, height: 23, wrap: true }],
       ...overview,
       [{ value: "", height: 10 }],
       headers.map((value) => ({
@@ -79,34 +78,17 @@ function reportSheet(sheet, title, description, headers, widths, rows, overview 
   };
 }
 
-export async function exportTrainingExcel(requests, filters = []) {
-  const records = reportRows(requests);
-  const summary = records.map(({ request, attempts, latest, trainingDate, status, urgency, certificate }) => [
-    request.employee_name, request.registration, request.employee_role, request.department,
-    request.requester, request.immediate_manager, request.training_title,
-    status, urgency,
-    latest ? attemptLabel(attempts.length) : NOT_INVITED,
-    excelDateCell(latest?.invited_on), excelDateCell(trainingDate), attendanceCell(latest?.attendance),
-    certificate,
-  ]);
-  const history = records.flatMap(({ request, attempts }) => attempts.map((attempt, index) => [
+function convocationHistorySheet(requests) {
+  const rows = reportRows(requests).flatMap(({ request, attempts }) => attempts.map((attempt, index) => [
     request.employee_name, request.registration, request.training_title, attemptLabel(index + 1),
     excelDateCell(attempt.invited_on), excelDateCell(attempt.training_on),
     attendanceCell(attempt.attendance), attempt.note,
   ]));
-
-  await saveFilteredReportSheets(reportName("xlsx"), [
-    reportSheet("Solicitações", REPORT_TITLE, reportDescription(requests, filters), [
-      "Colaborador", "Matrícula", "Função", "Departamento / Área", "Solicitante", "Gestor imediato",
-      "Treinamento", "Status da solicitação", "Urgência", "Última convocação",
-      "Data da convocação", "Data do treinamento", "Comparecimento", "Certificado",
-    ], [22, 12, 24, 21, 25, 25, 31, 22, 11, 20, 20, 21, 19, 16], summary),
-    reportSheet(HISTORY_TITLE, HISTORY_TITLE,
-      `${history.length} ${history.length === 1 ? "tentativa registrada" : "tentativas registradas"}`, [
-        "Colaborador", "Matrícula", "Treinamento", "Convocação", "Data da convocação",
-        "Data do treinamento", "Comparecimento", "Observação da falta",
-      ], [22, 12, 31, 19, 20, 21, 19, 35], history),
-  ]);
+  return reportSheet(HISTORY_TITLE, HISTORY_TITLE,
+    `${rows.length} ${rows.length === 1 ? "tentativa registrada" : "tentativas registradas"}`, [
+      "Colaborador", "Matrícula", "Treinamento", "Convocação", "Data da convocação",
+      "Data do treinamento", "Comparecimento", "Observação da falta",
+    ], [22, 12, 31, 19, 20, 21, 19, 35], rows);
 }
 
 function pdfConvocation({ latest, attempts, trainingDate }) {
@@ -145,143 +127,52 @@ async function createTrainingPdf() {
   return { doc, autoTable };
 }
 
-export async function exportTrainingPdf(requests, filters = []) {
-  const { doc, autoTable } = await createTrainingPdf();
-  const records = reportRows(requests);
-  const width = doc.internal.pageSize.getWidth();
-  const margin = 43;
-  doc.setProperties({ title: REPORT_TITLE });
-  doc.setFont(PDF_FONT, "bold");
-  doc.setTextColor(NAVY);
-  doc.setFontSize(23);
-  doc.text(REPORT_TITLE, margin, 61);
-  doc.setFont(PDF_FONT, "normal");
-  doc.setTextColor(MUTED);
-  doc.setFontSize(10);
-  const details = doc.splitTextToSize(reportDescription(requests, filters), width - margin * 2);
-  doc.text(details, margin, 82);
-  const columnWidths = [116, 118, 75, 94, 78, 54, 163, 56];
-  autoTable(doc, {
-    startY: 103 + (details.length - 1) * 12,
-    margin: { left: margin, right: margin, top: 38, bottom: 68 },
-    head: [[
-      "Colaborador", "Solicitante e gestor", "Departamento / Área", "Treinamento", "Status da solicitação",
-      "Urgência", "Convocação e comparecimento", "Certificado",
-    ]],
-    body: records.map((record) => {
-      const { request, status, urgency, certificate } = record;
-      const employee = [
-        request.employee_name,
-        request.registration && `Matrícula: ${request.registration}`,
-        request.employee_role && `Função: ${request.employee_role}`,
-      ].filter(Boolean).join("\n");
-      const contacts = [
-        request.requester && `Solicitante: ${request.requester}`,
-        request.immediate_manager && `Gestor imediato: ${request.immediate_manager}`,
-      ].filter(Boolean).join("\n");
-      return [
-        employee, contacts, request.department, request.training_title,
-        status, urgency, pdfConvocation(record), certificate,
-      ].map((value) => value || "-");
-    }),
-    styles: {
-      font: PDF_FONT, fontSize: 9, textColor: "#14283E",
-      cellPadding: { top: 11, bottom: 11, left: 6, right: 6 }, overflow: "linebreak",
-    },
-    headStyles: { fillColor: NAVY, textColor: "#FFFFFF", fontSize: 8.3 },
-    didParseCell({ section, row, cell }) {
-      if (section === "body") cell.styles.fillColor = row.index % 2 ? STRIPE : "#FFFFFF";
-    },
-    columnStyles: Object.fromEntries(columnWidths.map((cellWidth, index) => [index, {
-      cellWidth,
-      ...(index === 0 ? { fontStyle: "bold" } : {}),
-      ...(index === 6 ? { fontSize: 8.7, textColor: MUTED } : {}),
-    }])),
-    theme: "striped",
-    rowPageBreak: "avoid",
-    willDrawCell({ section, column, cell }) {
-      if (section === "body" && column.index === 6) {
-        // Keep the first line for custom coloring after the table draws the cell background.
-        cell.text = [];
-      }
-    },
-    didDrawCell({ section, column, row, cell }) {
-      if (section !== "body") return;
-      doc.setDrawColor("#D8E1EC");
-      doc.setLineWidth(0.5);
-      doc.line(cell.x, cell.y + cell.height, cell.x + cell.width, cell.y + cell.height);
-      if (column.index !== 7) return;
-      const record = records[row.index];
-      const [heading, ...dates] = pdfConvocation(record);
-      const [attempt, attendance] = heading.split(" · ");
-      const x = cell.x + cell.padding("left");
-      const y = cell.y + cell.padding("top") + 8;
-      doc.setFontSize(8.7);
-      doc.setFont(PDF_FONT, "bold");
-      doc.setTextColor("#14283E");
-      doc.text(attempt, x, y);
-      const headingWidth = doc.getTextWidth(attempt);
-      doc.setFont(PDF_FONT, "normal");
-      if (attendance) {
-        doc.setTextColor(ATTENDANCE_COLORS[record.latest.attendance]?.textColor ?? MUTED);
-        doc.text(` · ${attendance}`, x + headingWidth, y);
-      }
-      doc.setTextColor(MUTED);
-      dates.forEach((date, index) => doc.text(date, x, y + (index + 1) * 12));
-    },
-  });
-  const note = "O relatório exibe a última convocação de cada solicitação. O histórico completo fica na planilha.";
-  const noteY = doc.lastAutoTable.finalY + 18;
-  doc.setFont(PDF_FONT, "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(MUTED);
-  doc.text(note, margin, noteY);
-  addPdfPageNumbers(doc, { margin: 37, bottom: 29, label: "Agenda RH", font: PDF_FONT });
-  doc.save(reportName("pdf"));
-}
-
-const sessionReportName = (extension) => `treinamentos-${todayISO()}.${extension}`;
+const sessionReportName = (extension, individual) => `${individual ? "turma" : "treinamentos"}-${todayISO()}.${extension}`;
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const hours = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const money = (value) => value == null ? "" : currency.format(value);
 const moneyCell = (value) => value == null ? null : { value: Number(value), format: '"R$" #,##0.00' };
 
-function sessionStatistics({ requests, costs }) {
+function sessionStatistics({ requests, totalsRequests = requests, costs }) {
   return {
-    active: costs?.participant_count ?? requests.filter((item) => !item.transferred_to_request_id).length,
-    invited: costs?.invited_count ?? requests.filter((item) => item.convocations?.length).length,
-    attended: costs?.attended_count ?? requests.filter((item) => summarizeConvocations(item).attendance === "attended").length,
-    absent: requests.filter((item) => summarizeConvocations(item).attendance === "absent").length,
+    active: costs?.participant_count ?? totalsRequests.filter((item) => !item.transferred_to_request_id).length,
+    invited: costs?.invited_count ?? totalsRequests.filter((item) => item.convocations?.length).length,
+    attended: costs?.attended_count ?? totalsRequests.filter((item) => summarizeConvocations(item).attendance === "attended").length,
+    absent: totalsRequests.filter((item) => summarizeConvocations(item).attendance === "absent").length,
   };
 }
 
 function sessionDetails(group, workbook = false) {
-  const { session, stage, costs } = group;
+  const { session, costs } = group;
   const stats = sessionStatistics(group);
   const date = workbook ? excelDateCell : formatBR;
   const amount = workbook ? moneyCell : money;
   return [
-    ["Etapa", stage],
-    ["Criticidade", { baixa: "Baixa", media: "Média", alta: "Alta" }[session.criticality]],
-    ["Solicitante", session.requester],
-    ["Data da solicitação", date(session.requested_on)],
-    ["Data do Agendamento", date(session.planned_on)],
-    ["Horário", session.start_time?.slice(0, 5)],
-    ["Tipo de treinamento", labelFor(TRAINING_TYPES, session.training_type)],
-    ["Modalidade", labelFor(TRAINING_MODALITIES, session.modality)],
-    ["Local", session.location],
-    ["Facilitador", session.facilitator],
-    ["Fornecedor", session.provider],
-    ["Carga Horária", session.duration_hours == null ? null : `${hours.format(session.duration_hours)} h`],
-    ["Inscritos ativos", stats.active],
-    ["Convocados", stats.invited],
-    ["Compareceram", stats.attended],
-    ["Não compareceram", stats.absent],
-    ["Custo total", amount(session.total_cost)],
-    ["Custo por colaborador", amount(costs?.cost_per_employee)],
-    ["Lançado no sistema", certificateLabel(session.posted_in_system)],
-    ["Lançado na planilha oficial", certificateLabel(session.posted_in_official_sheet)],
-    ["Observações", session.posting_notes],
+    { title: "Agendamento e operação", fields: [
+      ["Data do Agendamento", date(session.planned_on)],
+      ["Horário", session.start_time?.slice(0, 5)],
+      ["Carga Horária", session.duration_hours == null ? null : `${hours.format(session.duration_hours)} h`],
+      ["Tipo", labelFor(TRAINING_TYPES, session.training_type)],
+      ["Modalidade", labelFor(TRAINING_MODALITIES, session.modality)],
+      ["Local", session.location],
+      ["Facilitador", session.facilitator],
+    ] },
+    { title: "Participação e custos", fields: [
+      ["Inscritos ativos", stats.active],
+      ["Convocados", stats.invited],
+      ["Compareceram", stats.attended],
+      ["Não compareceram", stats.absent],
+      ["Custo total", amount(session.total_cost)],
+      ["Custo por colaborador", amount(costs?.cost_per_employee)],
+    ] },
+    { title: "Solicitação e registros", fields: [
+      ["Solicitante", session.requester],
+      ["Data da solicitação", date(session.requested_on)],
+      ["Fornecedor", session.provider],
+      ["Criticidade", { baixa: "Baixa", media: "Média", alta: "Alta" }[session.criticality]],
+      ["Lançado no sistema", certificateLabel(session.posted_in_system)],
+      ["Lançado na planilha oficial", certificateLabel(session.posted_in_official_sheet)],
+    ] },
   ];
 }
 
@@ -301,23 +192,39 @@ function workbookEnrollmentRows(group) {
   ]);
 }
 
-export async function exportTrainingSessionsExcel(groups) {
+export async function exportTrainingSessionsExcel(groups, { filters } = {}) {
   const sheets = groups.map((group, index) => {
     const { session } = group;
     const title = `${index + 1} - ${session.training_title.replace(/[\\/:?*[\]]/g, " ")}`.slice(0, 31).trim().replace(/'+$/, "");
-    const overview = sessionDetails(group, true).map(([label, value]) => {
-      const isNotes = label === "Observações";
-      return [
-        { value: label, fontWeight: "bold" },
-        typeof value === "object" && value !== null ? value : {
-          value: value ?? "", wrap: isNotes, ...(isNotes ? { span: 6 } : {}),
-        },
-      ];
-    });
-    return reportSheet(title, session.training_title, group.stage, ENROLLMENT_HEADERS,
+    const blocks = sessionDetails(group, true);
+    const overview = [
+      blocks.flatMap(({ title: label }) => [{ value: label, fontWeight: "bold", span: 4, height: 22,
+        backgroundColor: "#DEE8F5", textColor: NAVY }, null, null, null]),
+      ...Array.from({ length: Math.max(...blocks.map(({ fields }) => fields.length)) }, (_, row) =>
+        blocks.flatMap(({ fields }) => {
+          const [label, value] = fields[row] ?? ["", ""];
+          return [
+            { value: label, fontWeight: "bold", span: 2, backgroundColor: STRIPE, textColor: MUTED }, null,
+            { span: 2, wrap: true, ...(value && typeof value === "object" ? value : { value: value ?? "" }) }, null,
+          ];
+        })),
+    ];
+    if (session.posting_notes) overview.push([
+      { value: "Observações", fontWeight: "bold", span: 2, backgroundColor: STRIPE }, null,
+      { value: session.posting_notes, span: 10, wrap: true,
+        height: Math.min(300, 16 * Math.max(2, Math.ceil(session.posting_notes.length / 160) + session.posting_notes.split("\n").length - 1)) },
+    ]);
+    const description = filters ? `${group.stage} · ${reportDescription(group.requests, filters)}` : group.stage;
+    return reportSheet(title, session.training_title, description, ENROLLMENT_HEADERS,
       [29, 12, 25, 25, 24, 24, 16, 22, 15, 20, 20, 20, 20, 16],
       workbookEnrollmentRows(group), overview);
   });
+  if (filters) {
+    await saveFilteredReportSheets(sessionReportName("xlsx", true), [
+      ...sheets, convocationHistorySheet(groups[0].requests),
+    ]);
+    return;
+  }
   const summary = groups.map((group, index) => {
     const { session, stage, costs } = group;
     const stats = sessionStatistics(group);
@@ -337,7 +244,7 @@ export async function exportTrainingSessionsExcel(groups) {
   ]);
 }
 
-export async function exportTrainingSessionsPdf(groups) {
+export async function exportTrainingSessionsPdf(groups, { filters } = {}) {
   const { doc, autoTable } = await createTrainingPdf();
   const margin = 36;
   const width = doc.internal.pageSize.getWidth() - 2 * margin;
@@ -347,21 +254,23 @@ export async function exportTrainingSessionsPdf(groups) {
     if (index) doc.addPage();
     doc.setFont(PDF_FONT, "bold");
     doc.setFontSize(16);
-    const title = doc.splitTextToSize(group.session.training_title, width);
-    const top = 52 + title.length * 18;
+    const title = doc.splitTextToSize(group.session.training_title, width - 20);
+    const top = 57 + title.length * 17;
     let headerPage = 0;
     function drawHeader() {
       const page = doc.getCurrentPageInfo().pageNumber;
       if (page === headerPage) return;
       headerPage = page;
+      doc.setFillColor(NAVY);
+      doc.roundedRect(margin, 18, width, top - 24, 5, 5, "F");
       doc.setFont(PDF_FONT, "bold");
       doc.setFontSize(16);
-      doc.setTextColor(NAVY);
-      doc.text(title, margin, 34);
+      doc.setTextColor("#FFFFFF");
+      doc.text(title, margin + 10, 36);
       doc.setFont(PDF_FONT, "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(MUTED);
-      doc.text(`${group.stage} · Turma ${index + 1} de ${groups.length}`, margin, top - 14);
+      doc.setFontSize(8);
+      doc.setTextColor("#DCE9F7");
+      doc.text(filters ? group.stage : `${group.stage} · Turma ${index + 1} de ${groups.length}`, margin + 10, top - 13);
     }
 
     const options = {
@@ -370,20 +279,21 @@ export async function exportTrainingSessionsPdf(groups) {
       headStyles: { fillColor: NAVY },
       willDrawPage: drawHeader,
     };
-    const details = sessionDetails(group);
-    const overview = [];
-    for (let offset = 0; offset < details.length - 1; offset += 2) {
-      overview.push([...details[offset], ...details[offset + 1]].map((value) => value ?? "—"));
-    }
-    const [notesLabel, notes] = details.at(-1);
-    if (notes) overview.push([notesLabel, { content: notes, colSpan: 3 }]);
 
+    const blocks = sessionDetails(group);
     autoTable(doc, {
       ...options,
       startY: top,
-      head: [[{ content: "Resumo da turma", colSpan: 4 }]],
-      body: overview,
-      columnStyles: { 0: { cellWidth: 116, fontStyle: "bold" }, 2: { cellWidth: 116, fontStyle: "bold" } },
+      head: [blocks.map(({ title: label }) => label)],
+      body: Array.from({ length: Math.max(...blocks.map(({ fields }) => fields.length)) }, (_, row) =>
+        blocks.map(({ fields }) => {
+          const [label, value] = fields[row] ?? [];
+          return label ? `${label}: ${value === "" ? "—" : value ?? "—"}` : "";
+        })),
+      styles: { ...options.styles, fontSize: 8, cellPadding: { top: 1.6, right: 5, bottom: 1.6, left: 5 } },
+      headStyles: { fillColor: "#DEE8F5", textColor: NAVY },
+      columnStyles: Object.fromEntries(blocks.map((_, index) => [index, { cellWidth: width / blocks.length }])),
+      theme: "striped",
     });
 
     const rows = reportRows(group.requests).map((record) => {
@@ -404,8 +314,32 @@ export async function exportTrainingSessionsPdf(groups) {
       head: [["Colaborador", "Departamento / Área", "Solicitante e gestor", "Status e urgência", "Convocação e comparecimento", "Certificado"]],
       body: rows.length ? rows : [[{ content: "Nenhum inscrito nesta turma.", colSpan: 6 }]],
       rowPageBreak: "avoid",
+      alternateRowStyles: { fillColor: STRIPE },
+      didParseCell({ section, column, row, cell }) {
+        if (section !== "body" || column.index !== 4 || !group.requests.length) return;
+        const attendance = summarizeConvocations(group.requests[row.index]).attendance;
+        const style = ATTENDANCE_COLORS[attendance];
+        if (style) {
+          cell.styles.textColor = style.textColor;
+          cell.styles.fillColor = style.backgroundColor;
+        }
+      },
     });
+
+    const notes = [
+      group.session.posting_notes && ["Observações", group.session.posting_notes],
+      filters?.length && ["Filtros da lista", filters.join(" · ")],
+    ].filter(Boolean);
+    if (notes.length) {
+      autoTable(doc, {
+        ...options,
+        startY: doc.lastAutoTable.finalY + 10,
+        body: notes,
+        columnStyles: { 0: { cellWidth: 93, fontStyle: "bold", textColor: NAVY } },
+        theme: "striped",
+      });
+    }
   });
   addPdfPageNumbers(doc, { margin, bottom: 24, label: "Agenda RH · Treinamentos", font: PDF_FONT });
-  doc.save(sessionReportName("pdf"));
+  doc.save(sessionReportName("pdf", !!filters));
 }
