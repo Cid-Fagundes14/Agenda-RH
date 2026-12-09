@@ -23,6 +23,13 @@ export default function MaintenanceForm({ request, onDismiss, onSave }) {
       return;
     }
 
+    const requestedOn = values.get("requested_on") || null;
+    const openedOn = values.get("opened_on") || request?.opened_on || null;
+    if (requestedOn && openedOn && openedOn < requestedOn) {
+      setError("A data da solicitação deve ser igual ou anterior à data de abertura.");
+      return;
+    }
+
     setSaving(true);
     setError("");
     try {
@@ -30,7 +37,8 @@ export default function MaintenanceForm({ request, onDismiss, onSave }) {
       await onSave(request?.id, {
         ...fields,
         title,
-        opened_on: values.get("opened_on") || request?.opened_on || null,
+        requested_on: requestedOn,
+        opened_on: openedOn,
         criticality: values.get("criticality"),
         status,
       });
@@ -95,6 +103,7 @@ export default function MaintenanceForm({ request, onDismiss, onSave }) {
           {input("requester", "Solicitante", { maxLength: 160 })}
           {input("service_area", "Área de atendimento", { maxLength: 160 })}
           {select("status", "Status", MAINTENANCE_STATUSES, "pendente")}
+          {input("requested_on", "Data da solicitação da nota", { type: "date" })}
           {input("opened_on", "Data de abertura", {
             type: "date",
             required: status === "em_tratativa" || status === "finalizado",

@@ -27,3 +27,19 @@ export function compareMaintenance(a, b) {
   const priority = (request) => MAINTENANCE_CRITICALITIES.findIndex(({ value }) => value === request.criticality);
   return completed || priority(a) - priority(b) || (a.opened_on ?? "9999-12-31").localeCompare(b.opened_on ?? "9999-12-31") || a.id.localeCompare(b.id);
 }
+
+export const MAINTENANCE_COLUMNS = [
+  { label: "Pendente", statuses: ["pendente"], color: "#64748B" },
+  { label: "Em andamento", statuses: ["enviado", "em_tratativa"], color: "#2563EB" },
+  { label: "Finalizado", statuses: ["finalizado"], color: "#059669" },
+];
+
+export function maintenanceOpeningTime(request, today) {
+  if (!request.requested_on) return null;
+  const end = request.opened_on ?? today;
+  const days = (Date.parse(end) - Date.parse(request.requested_on)) / 86_400_000;
+  if (!Number.isFinite(days) || days < 0) return null;
+  if (days === 0) return request.opened_on ? "Aberta no mesmo dia" : "Solicitada hoje";
+  const duration = `${days} ${days === 1 ? "dia" : "dias"}`;
+  return request.opened_on ? `Aberta em ${duration}` : `Aguardando abertura há ${duration}`;
+}
