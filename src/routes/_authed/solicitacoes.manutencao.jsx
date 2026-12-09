@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/AuthContext";
 import { formatBR, todayISO } from "@/lib/dates";
 import {
-  compareMaintenance, maintenanceIsOverdue, maintenanceStatus, MAINTENANCE_CRITICALITIES, MAINTENANCE_STATUSES,
+  compareMaintenance, maintenanceIsOverdue, maintenanceOpeningTime, maintenanceStatus,
+  MAINTENANCE_COLUMNS, MAINTENANCE_CRITICALITIES, MAINTENANCE_STATUSES,
 } from "@/lib/maintenanceRequests";
 import { trainingSearchKey } from "@/lib/trainingRequests";
 
@@ -54,6 +55,42 @@ function MaintenanceSummary({ requests, overdueCount, onlyOverdue, onToggleOverd
       {countGroup("Por status", "status", MAINTENANCE_STATUSES)}
       {countGroup("Por criticidade", "criticality", MAINTENANCE_CRITICALITIES)}
     </aside>
+  );
+}
+
+function MaintenanceCard({ request, today, overdue, onEdit }) {
+  const status = MAINTENANCE_STATUSES.find(({ value }) => value === maintenanceStatus(request.status));
+  const criticality = MAINTENANCE_CRITICALITIES.find(({ value }) => value === request.criticality);
+  const openingTime = maintenanceOpeningTime(request, today);
+
+  return (
+    <article className="card-surface min-w-0 space-y-2 p-3">
+      <h3 className="break-words text-sm font-semibold">{request.title}</h3>
+      {(request.requester || request.service_area) && (
+        <p className="break-words text-xs text-muted-foreground">{[request.requester, request.service_area].filter(Boolean).join(" · ")}</p>
+      )}
+      {request.maintenance_note_number && (
+        <p className="break-words text-xs font-medium">Nota nº {request.maintenance_note_number}</p>
+      )}
+      {request.description && <p className="line-clamp-2 whitespace-pre-line break-words text-sm">{request.description}</p>}
+      <div className="flex flex-wrap gap-1.5 text-xs font-medium">
+        <span className={`rounded-full px-2 py-1 ${status.className}`}>{status.label}</span>
+        <span className={`rounded-full px-2 py-1 ${criticality.className}`}>{criticality.label}</span>
+        {overdue && (
+          <span className="rounded-full bg-amber-100 px-2 py-1 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            Mais de 2 dias em aberto
+          </span>
+        )}
+      </div>
+      <div className="space-y-0.5 text-xs text-muted-foreground">
+        {request.requested_on && <p>Solicitada em {formatBR(request.requested_on)}</p>}
+        {request.opened_on && <p>Aberta em {formatBR(request.opened_on)}</p>}
+        {openingTime && <p className="font-medium text-foreground">{openingTime}</p>}
+      </div>
+      <button type="button" onClick={onEdit} className="min-h-11 rounded-md border px-3 text-sm font-medium">
+        Editar
+      </button>
+    </article>
   );
 }
 
@@ -143,36 +180,31 @@ function MaintenancePage() {
                 {requests.length ? "Nenhum chamado corresponde à seleção." : "Nenhum chamado registrado."}
               </p>
             )}
-            {visible.map((request) => {
-              const status = MAINTENANCE_STATUSES.find(({ value }) => value === maintenanceStatus(request.status));
-              const criticality = MAINTENANCE_CRITICALITIES.find(({ value }) => value === request.criticality);
-              return (
-                <article key={request.id} className="card-surface flex flex-wrap items-start justify-between gap-3 p-4">
-                  <div className="min-w-0 flex-1 basis-48 space-y-2">
-                    <h2 className="break-words text-sm font-semibold">{request.title}</h2>
-                    <p className="break-words text-xs text-muted-foreground">
-                      {[request.opened_on && formatBR(request.opened_on), request.requester, request.service_area].filter(Boolean).join(" · ")}
-                    </p>
-                    {request.maintenance_note_number && (
-                      <p className="break-words text-xs font-medium">Nota nº {request.maintenance_note_number}</p>
-                    )}
-                    {request.description && <p className="line-clamp-2 whitespace-pre-line break-words text-sm">{request.description}</p>}
-                    <div className="flex flex-wrap gap-1.5 text-xs font-medium">
-                      <span className={`rounded-full px-2 py-1 ${status.className}`}>{status.label}</span>
-                      <span className={`rounded-full px-2 py-1 ${criticality.className}`}>{criticality.label}</span>
-                      {overdue.has(request.id) && (
-                        <span className="rounded-full bg-amber-100 px-2 py-1 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                          Mais de 2 dias em aberto
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <button type="button" onClick={() => setForm({ request })} className="min-h-11 rounded-md border px-3 text-sm font-medium">
-                    Editar
-                  </button>
-                </article>
-              );
-            })}
+            {visible.length > 0 && (
+              <div className="grid gap-3 lg:grid-cols-3">
+                {MAINTENANCE_COLUMNS.map(({ label, statuses, color }) => {
+                  const items = visible.filter((request) => statuses.includes(maintenanceStatus(request.status)));
+                  return (
+                    <section key={label} aria-label={label} className="agenda-panel min-w-0 rounded-lg border p-3">
+                      <header className="mb-3 flex items-center gap-2">
+                        <span aria-hidden="true" className="size-2.5 rounded-full" style={{ backgroundColor: color }} />
+                        <h2 className="text-sm font-semibold">{label}</h2>
+                        <span className="text-xs tabular-nums text-muted-foreground">{items.length}</span>
+                      </header>
+                      <div className="space-y-2">
+                        {items.map((request) => (
+                          <MaintenanceCard key={request.id} request={request} today={today}
+                            overdue={overdue.has(request.id)} onEdit={() => setForm({ request })} />
+                        ))}
+                        {items.length === 0 && (
+                          <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">Nenhum chamado nesta etapa.</p>
+                        )}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
           </div>
           <MaintenanceSummary
             requests={requests}
