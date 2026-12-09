@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, CheckSquare, ClipboardList, FolderKanban, GraduationCap, LogOut, Settings, Sun, Wrench } from "lucide-react";
+import { CalendarDays, CheckSquare, ClipboardList, FolderKanban, GraduationCap, LogOut, Settings, StickyNote, Sun, Wrench } from "lucide-react";
 import ThemeToggle from "@/components/layout/ThemeToggle";
 import { cn } from "@/lib/utils";
 
@@ -9,6 +9,7 @@ export const NAV_ITEMS = [
   { to: "/projetos", label: "Projetos", icon: FolderKanban },
   { to: "/solicitacoes", label: "Solicitações", icon: ClipboardList },
   { to: "/calendario", label: "Calendário", icon: CalendarDays },
+  { to: "/anotacoes", label: "Anotações", icon: StickyNote },
 ];
 
 export const REQUEST_SECTIONS = [
