@@ -82,7 +82,7 @@ function NotesPage() {
               {visible.map((note) => (
                 <li key={note.id} className="min-w-0">
                   <button type="button" onClick={() => setEditor({ note })} aria-label={`Abrir anotação: ${note.title}`}
-                    className="block h-44 w-full overflow-hidden rounded-lg border border-amber-200 border-t-4 border-t-amber-400 bg-amber-50 p-4 text-left align-top text-stone-900 shadow-sm transition hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-amber-900/80 dark:border-t-amber-600 dark:bg-amber-950/40 dark:text-amber-50 dark:hover:bg-amber-950/65">
+                    className="block h-44 w-full overflow-hidden rounded-lg border border-amber-600 border-t-4 border-t-amber-700 bg-amber-200 p-4 text-left align-top text-stone-900 shadow-sm transition hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-amber-900/80 dark:border-t-amber-600 dark:bg-amber-950/40 dark:text-amber-50 dark:hover:bg-amber-950/65">
                     <span className="flex h-full flex-col gap-2">
                       <span className="line-clamp-2 break-words font-heading text-base font-semibold leading-5">{note.title}</span>
                       <span className="line-clamp-4 whitespace-pre-wrap break-words text-sm leading-5 text-stone-700 dark:text-amber-100/85">{note.body}</span>
