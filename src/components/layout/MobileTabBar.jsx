@@ -4,7 +4,7 @@ import { NAV_ITEMS } from "@/components/layout/AppSidebar";
 export default function MobileTabBar() {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 h-16 bg-sidebar lg:hidden">
-      <div className="grid h-full grid-cols-5">
+      <div className="grid h-full grid-cols-6">
         {NAV_ITEMS.map((item) => (
           <Link
             key={item.to}
