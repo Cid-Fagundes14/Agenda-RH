@@ -77,3 +77,12 @@ export function createProjectWithTasks(project, tasks) {
     }),
   }).single());
 }
+
+export async function setProjectFinishedOn(id, previousDate, date) {
+  const query = getSupabase().from("projects").update({ finished_on: date }).eq("id", id);
+  const saved = await resultOf((previousDate
+    ? query.eq("finished_on", previousDate)
+    : query.is("finished_on", null)).select().maybeSingle());
+  if (!saved) throw new Error("O projeto mudou em outra tela. Atualize a página e tente novamente.");
+  return saved;
+}

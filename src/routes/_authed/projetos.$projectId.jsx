@@ -1,20 +1,23 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Loader2, RotateCcw, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { deleteProject } from "@/api/agenda";
+import { deleteProject, setProjectFinishedOn } from "@/api/agenda";
 import AttachmentList from "@/components/attachments/AttachmentList";
 import { useAttachments } from "@/hooks/useAttachments";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import ResponsiveDialog from "@/components/ui-shared/ResponsiveDialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import ProjectChecklist from "@/components/projects/ProjectChecklist";
 import ProjectFormDialog from "@/components/projects/ProjectFormDialog";
 import TaskDetailsDialog from "@/components/tasks/TaskDetailsDialog";
 import TaskFormDialog from "@/components/tasks/TaskFormDialog";
 import { useAgendaData } from "@/hooks/useAgendaData";
-import { projectEventLabel, todayISO } from "@/lib/dates";
+import { formatBR, projectEventLabel, todayISO } from "@/lib/dates";
 
 export const Route = createFileRoute("/_authed/projetos/$projectId")({
   head: () => ({ meta: [{ title: "Projeto · Agenda de RH" }] }),
@@ -31,6 +34,9 @@ function ProjetoDetalhePage() {
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [editingTask, setEditingTask] = useState(null);
 
+  const [finishDialog, setFinishDialog] = useState(false);
+  const [savingFinish, setSavingFinish] = useState(false);
+  const [finishError, setFinishError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteTasks, setDeleteTasks] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -43,6 +49,25 @@ function ProjetoDetalhePage() {
   const selectedTask = projectTasks.find((task) => task.id === selectedTaskId);
   const doneCount = projectTasks.filter((task) => task.stage === "finalizado").length;
   const percent = projectTasks.length === 0 ? 0 : Math.round((doneCount / projectTasks.length) * 100);
+
+  async function changeProjectFinish(event) {
+    event.preventDefault();
+    if (savingFinish) return;
+    const date = project.finished_on ? null : new FormData(event.currentTarget).get("finished_on");
+    if (!project.finished_on && !date) return;
+    setSavingFinish(true);
+    setFinishError("");
+    try {
+      await setProjectFinishedOn(project.id, project.finished_on, date);
+      setFinishDialog(false);
+      await refresh();
+      toast.success(date ? "Projeto finalizado." : "Projeto reativado.");
+    } catch (failure) {
+      setFinishError(failure instanceof Error ? failure.message : "Não foi possível atualizar o projeto. Tente novamente.");
+    } finally {
+      setSavingFinish(false);
+    }
+  }
 
   async function removeProject() {
     setDeleting(true);
@@ -87,10 +112,11 @@ function ProjetoDetalhePage() {
     <div>
       <Link
         to="/projetos"
+        search={project.finished_on ? { finalizados: true } : {}}
         className="mb-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground transition hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
-        Projetos
+        {project.finished_on ? "Projetos Finalizados" : "Projetos"}
       </Link>
 
       <div className="card-surface overflow-hidden">
@@ -102,6 +128,9 @@ function ProjetoDetalhePage() {
               <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
                 {project.name}
               </h1>
+              {project.finished_on && (
+                <p className="mt-1 text-sm text-muted-foreground">Finalizado em {formatBR(project.finished_on)}</p>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <button
@@ -111,6 +140,13 @@ function ProjetoDetalhePage() {
               >
                 <Pencil className="h-4 w-4" />
                 Editar projeto
+              </button>
+              <button type="button" onClick={() => { setFinishError(""); setFinishDialog(true); }}
+                className={project.finished_on
+                  ? "inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-secondary"
+                  : "inline-flex min-h-11 items-center gap-2 rounded-md bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800"}>
+                {project.finished_on ? <RotateCcw className="size-4" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
+                {project.finished_on ? "Reativar projeto" : "Finalizar Projeto"}
               </button>
               <button
                 type="button"
@@ -174,6 +210,32 @@ function ProjetoDetalhePage() {
           }}
         />
       </div>
+
+      {finishDialog && (
+        <ResponsiveDialog open title={project.finished_on ? "Reativar projeto?" : "Finalizar projeto?"}
+          description={project.finished_on
+            ? "O projeto voltará à lista de projetos ativos."
+            : "O projeto irá para Projetos Finalizados. As tarefas e os anexos serão preservados."}
+          onOpenChange={(open) => { if (!open && !savingFinish) setFinishDialog(false); }}
+          footer={<div className="flex flex-wrap justify-end gap-2">
+            <button type="button" disabled={savingFinish} onClick={() => setFinishDialog(false)}
+              className="min-h-11 rounded-md border px-3 text-sm font-medium">Cancelar</button>
+            <button type="submit" form="project-finish-form" disabled={savingFinish}
+              className="min-h-11 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-60">
+              {savingFinish ? "Salvando…" : project.finished_on ? "Confirmar reativação" : "Confirmar finalização"}
+            </button>
+          </div>}>
+          <form id="project-finish-form" onSubmit={changeProjectFinish} className="space-y-2">
+            {!project.finished_on && (
+              <>
+                <Label htmlFor="project-finished-on">Data de finalização do projeto</Label>
+                <Input id="project-finished-on" name="finished_on" type="date" defaultValue={today} required />
+              </>
+            )}
+            {finishError && <p role="alert" className="text-sm agenda-danger-text">{finishError}</p>}
+          </form>
+        </ResponsiveDialog>
+      )}
 
       <AlertDialog open={confirmDelete} onOpenChange={(open) => { if (!deleting) setConfirmDelete(open); }}>
         <AlertDialogContent>

@@ -49,11 +49,13 @@ const money = (amount) => amount == null ? "—" : currency.format(amount);
 const SESSION_STAGES = [
   { value: "requested", label: "Solicitados", color: "#64748B" },
   { value: "scheduled", label: "Agendados", color: "#2563EB" },
+  { value: "realized", label: "Realizados", color: "#B45309" },
   { value: "closed", label: "Finalizados", color: "#059669" },
 ];
 
 function sessionStage(session) {
   if (session.closed_at) return "closed";
+  if (session.realized_at) return "realized";
   return session.planned_on ? "scheduled" : "requested";
 }
 
@@ -72,6 +74,7 @@ function TrainingRequestsPage() {
   const [criticality, setCriticality] = useState("");
   const [sessionForm, setSessionForm] = useState(null);
   const [enrollment, setEnrollment] = useState(null);
+  const [savingRealization, setSavingRealization] = useState(false);
   const [closingSession, setClosingSession] = useState(null);
   const [closing, setClosing] = useState(false);
   const [removal, setRemoval] = useState(null);
@@ -145,7 +148,7 @@ function TrainingRequestsPage() {
         if (!bySession.has(request.session_id)) bySession.set(request.session_id, []);
         bySession.get(request.session_id).push(request);
       }
-      const groups = ["scheduled", "requested", "closed"].flatMap((stage) =>
+      const groups = ["scheduled", "requested", "realized", "closed"].flatMap((stage) =>
         orderedSessions.filter((session) => sessionStage(session) === stage).map((session) => ({
           session,
           stage: SESSION_STAGES.find(({ value }) => value === stage).label,
@@ -158,6 +161,21 @@ function TrainingRequestsPage() {
       toast.error("Não foi possível exportar os treinamentos. Tente novamente.");
     } finally {
       setExporting("");
+    }
+  }
+
+  async function toggleRealization() {
+    if (savingRealization) return;
+    setSavingRealization(true);
+    try {
+      const value = selectedSession.realized_at ? null : new Date().toISOString();
+      await saveSessionRecord(selectedSession.id, "realized_at", value);
+      setSessionStageTab(sessionStage({ ...selectedSession, realized_at: value }));
+      toast.success(value ? "Treinamento marcado como realizado." : "Realização desfeita.");
+    } catch {
+      toast.error("Não foi possível atualizar a realização. Tente novamente.");
+    } finally {
+      setSavingRealization(false);
     }
   }
 
@@ -324,7 +342,7 @@ function TrainingRequestsPage() {
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-1 rounded-md border p-1 agenda-panel lg:hidden" aria-label="Etapas dos treinamentos">
+          <div className="grid grid-cols-4 gap-1 rounded-md border p-1 agenda-panel lg:hidden" aria-label="Etapas dos treinamentos">
             {sessionColumns.map((column) => (
               <button key={column.value} type="button" onClick={() => setSessionStageTab(column.value)}
                 aria-pressed={mobileStage === column.value}
@@ -333,7 +351,7 @@ function TrainingRequestsPage() {
               </button>
             ))}
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-4">
             {sessionColumns.map((column) => (
               <section key={column.value} aria-labelledby={`training-stage-${column.value}`}
                 className={`agenda-panel min-w-0 rounded-lg border p-3 ${mobileStage === column.value ? "" : "hidden lg:block"}`}>
@@ -383,9 +401,16 @@ function TrainingRequestsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="break-words text-lg font-semibold">{selectedSession.training_title}</h2>
-              {selectedSession.closed_at && <p className="text-sm text-muted-foreground">Turma encerrada</p>}
+              {selectedSession.closed_at ? <p className="text-sm text-muted-foreground">Turma encerrada</p>
+                : selectedSession.realized_at && <p className="text-sm text-muted-foreground">Treinamento realizado</p>}
             </div>
             <div className="flex flex-wrap gap-2">
+              {!selectedSession.closed_at && (selectedSession.planned_on || selectedSession.realized_at) && (
+                <button type="button" disabled={savingRealization} onClick={toggleRealization}
+                  className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary disabled:opacity-60">
+                  {selectedSession.realized_at ? "Desfazer realização" : "Marcar como realizado"}
+                </button>
+              )}
               <button type="button" onClick={() => setSessionForm({ session: selectedSession })}
                 className="min-h-11 rounded-md border px-3 text-sm font-medium">Editar turma</button>
               <button type="button" onClick={() => setEnrollment({ session: selectedSession })}
