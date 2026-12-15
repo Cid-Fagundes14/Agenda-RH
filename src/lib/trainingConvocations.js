@@ -32,3 +32,14 @@ export function canTransferTrainingEnrollment(request) {
   return Boolean(request.session_id && request.employee_id && !request.transferred_to_request_id
     && request.status !== "finalizado" && request.convocations?.at(-1)?.attendance === "absent");
 }
+
+export function canApplyTrainingBatch(request, action, attemptNumber) {
+  if (request.transferred_to_request_id || request.status === "finalizado") return false;
+  const attempts = request.convocations ?? [];
+  const latest = attempts.at(-1)?.attendance;
+  if (action === "invite") {
+    return attemptNumber === 1 ? attempts.length === 0 : attempts.length === 1 && latest === "absent";
+  }
+  if (action === "attendance") return attempts.length === attemptNumber && latest === "waiting";
+  return latest === "attended" && request.certificate_issued == null;
+}
