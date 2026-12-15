@@ -5,6 +5,7 @@ import { Download, Filter, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { listTrainingDepartments, listTrainingRequests, listTrainingTitles, saveTrainingRequest, saveTrainingConvocations } from "@/api/agenda";
 import { closeTrainingSession, listTrainingEmployees, listTrainingSessionCosts, listTrainingSessions, removeTrainingEnrollment, saveTrainingSession, transferTrainingEnrollment, updateTrainingSessionRecord } from "@/api/trainingSessions";
+import TrainingBatchDialog from "@/components/training/TrainingBatchDialog";
 import TrainingEnrollmentForm from "@/components/training/TrainingEnrollmentForm";
 import TrainingSessionForm, { SESSION_CRITICALITIES } from "@/components/training/TrainingSessionForm";
 import TrainingConvocationsDialog from "@/components/training/TrainingConvocationsDialog";
@@ -17,7 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/AuthContext";
-import { ATTENDANCE_OPTIONS, canTransferTrainingEnrollment, CONVOCATION_OPTIONS, summarizeConvocations } from "@/lib/trainingConvocations";
+import { ATTENDANCE_OPTIONS, canApplyTrainingBatch, canTransferTrainingEnrollment, CONVOCATION_OPTIONS, summarizeConvocations } from "@/lib/trainingConvocations";
 import { formatBR } from "@/lib/dates";
 import { exportTrainingSessionsExcel, exportTrainingSessionsPdf } from "@/lib/trainingExport";
 import { compareTrainingUrgency, trainingSearchKey, TRAINING_MODALITIES, TRAINING_STATUSES, TRAINING_TYPES, TRAINING_URGENCIES } from "@/lib/trainingRequests";
@@ -75,6 +76,7 @@ function TrainingRequestsPage() {
   const [sessionForm, setSessionForm] = useState(null);
   const [enrollment, setEnrollment] = useState(null);
   const [savingRealization, setSavingRealization] = useState(false);
+  const [batch, setBatch] = useState(null);
   const [closingSession, setClosingSession] = useState(null);
   const [closing, setClosing] = useState(false);
   const [removal, setRemoval] = useState(null);
@@ -108,6 +110,8 @@ function TrainingRequestsPage() {
   const { requests = [], titles = [], departments = [], sessions = [], employees = [], costs = [] } = query.data ?? {};
   const selectedSession = sessions.find(({ id }) => id === scope);
   const scopedRequests = selectedSession ? requests.filter((request) => request.session_id === selectedSession.id) : [];
+  const recallCount = scopedRequests.filter((request) => canApplyTrainingBatch(request, "invite", 2)).length;
+  const certificateCount = scopedRequests.filter((request) => canApplyTrainingBatch(request, "certificate")).length;
   const unassigned = selectedSession ? requests.filter((request) =>
     !request.session_id && request.training_title === selectedSession.training_title) : [];
   const costsBySession = new Map(costs.map((cost) => [cost.session_id, cost]));
@@ -411,6 +415,10 @@ function TrainingRequestsPage() {
                   {selectedSession.realized_at ? "Desfazer realização" : "Marcar como realizado"}
                 </button>
               )}
+              {!selectedSession.closed_at && (
+                <button type="button" onClick={() => setBatch({ action: "invite", attempt: 1 })}
+                  className="min-h-11 rounded-md border px-3 text-sm font-semibold hover:bg-secondary">Gerenciar em lote</button>
+              )}
               <button type="button" onClick={() => setSessionForm({ session: selectedSession })}
                 className="min-h-11 rounded-md border px-3 text-sm font-medium">Editar turma</button>
               <button type="button" onClick={() => setEnrollment({ session: selectedSession })}
@@ -437,6 +445,19 @@ function TrainingRequestsPage() {
               <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value || value === 0 ? value : "—"}</dd></div>
             ))}
           </dl>
+          {!selectedSession.closed_at && (recallCount > 0 || certificateCount > 0) && (
+            <div className="flex flex-wrap gap-2 border-t pt-3">
+              {recallCount > 0 && (
+                <button type="button" onClick={() => setBatch({ action: "invite", attempt: 2 })}
+                  className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary">{recallCount} a reconvocar</button>
+              )}
+              {certificateCount > 0 && (
+                <button type="button" onClick={() => setBatch({ action: "certificate", attempt: 1 })}
+                  className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary">{certificateCount} {certificateCount === 1 ? "certificado" : "certificados"} a conferir</button>
+              )}
+            </div>
+          )}
+
         </section>
       )}
 
@@ -647,6 +668,17 @@ function TrainingRequestsPage() {
             ))}
           </ul>
         </details>
+      )}
+
+      {batch && selectedSession && !selectedSession.closed_at && (
+        <TrainingBatchDialog session={selectedSession} requests={scopedRequests}
+          initialAction={batch.action} initialAttempt={batch.attempt}
+          onDismiss={() => setBatch(null)}
+          onCloseSession={() => { setBatch(null); setClosingSession(selectedSession); }}
+          onUpdated={async (count) => {
+            await queryClient.invalidateQueries({ queryKey });
+            if (count != null) toast.success(count === 1 ? "1 inscrição atualizada." : `${count} inscrições atualizadas.`);
+          }} />
       )}
 
       <AlertDialog open={!!closingSession} onOpenChange={(open) => { if (!open && !closing) setClosingSession(null); }}>

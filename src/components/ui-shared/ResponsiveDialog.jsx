@@ -1,8 +1,9 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
+import { cn } from "@/lib/utils";
 import useIsMobile from "@/hooks/useIsMobile";
 
-export default function ResponsiveDialog({ open, onOpenChange, title, description, children, footer }) {
+export default function ResponsiveDialog({ open, onOpenChange, title, description, children, footer, desktopClassName }) {
   const isMobile = useIsMobile();
 
   if (isMobile) {
@@ -22,7 +23,7 @@ export default function ResponsiveDialog({ open, onOpenChange, title, descriptio
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] gap-0 p-0 sm:max-w-lg">
+      <DialogContent className={cn("max-h-[90vh] gap-0 p-0 sm:max-w-lg", desktopClassName)}>
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle className="font-heading text-lg font-semibold">{title}</DialogTitle>
           {description ? <DialogDescription className="text-xs">{description}</DialogDescription> : null}

@@ -92,3 +92,7 @@ export function updateTrainingSessionRecord(sessionId, field, value) {
 export function closeTrainingSession(sessionId) {
   return resultOf(getSupabase().rpc("close_training_session", { target_session_id: sessionId }));
 }
+
+export function applyTrainingBatch(sessionId, payload) {
+  return resultOf(getSupabase().rpc("apply_training_batch", { target_session_id: sessionId, ...payload }));
+}
