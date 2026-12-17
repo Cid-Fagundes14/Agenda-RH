@@ -12,6 +12,7 @@ import {
 import ResponsiveDialog from "@/components/ui-shared/ResponsiveDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import ProjectObservations from "@/components/projects/ProjectObservations";
 import ProjectChecklist from "@/components/projects/ProjectChecklist";
 import ProjectFormDialog from "@/components/projects/ProjectFormDialog";
 import TaskDetailsDialog from "@/components/tasks/TaskDetailsDialog";
@@ -211,6 +212,8 @@ function ProjetoDetalhePage() {
         />
       </div>
 
+      <ProjectObservations key={project.id} projectId={project.id} />
+
       {finishDialog && (
         <ResponsiveDialog open title={project.finished_on ? "Reativar projeto?" : "Finalizar projeto?"}
           description={project.finished_on
@@ -242,7 +245,7 @@ function ProjetoDetalhePage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir este evento?</AlertDialogTitle>
             <AlertDialogDescription>
-              “{project.name}” será excluído permanentemente.
+              “{project.name}” e suas observações serão excluídos permanentemente.
               {attachments.data?.length ? ` Anexos do evento a excluir: ${attachments.data.length}.` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
